@@ -16,7 +16,7 @@ Reason: there are too many unknowns for a meaningful estimate, and solo projects
 - Capacity: 10 h/week, about 2 h/day.
 - MVP: 2 weeks = 20 h.
 - Hard cap: 4 weeks = 40 h. Weeks 3–4 are for polish and robustness only, not new features.
-- *The week-by-week plan is still a draft. See "Open" below.*
+- *Amended 08.10.2026:* the plan is confirmed. See D18 and "Plan" below.
 
 **D3. Definition of done.**
 - Required: an end-to-end pipeline on at least one Supplier producing an Ameise CSV, eval numbers, a written results report, and a minimal audit log and review step.
@@ -142,7 +142,7 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
 - **The WAGO fixture is a hand-built XLSX in WAGO's layout:** the same headers (including "Bezeichung"), column order and cell types. Its identifiers are real. Every other value is synthetic but reproduces WAGO's quirks: a Preiseinheit of 100, float noise in the weights, dashes in every part number.
 - **The fixture tests the code against our model of WAGO.** The local eval run on the full file tests that model against reality, so the eval on A is never cut.
 - **Ground truth for A:** identifiers, manufacturer, unit and weight. No price, no name.
-  - The values are checked by hand against the full V0926 file and are never produced by the reader under test.
+  - The values are checked by hand against the full V0926 file and are never produced by the reader under test. The hand-check is defined in D18.
   - Price accuracy is measured on B only, and the results report says so.
 - **Test literals:** 6–8 Kaiser and JUNG identifiers, each carrying its source file name and version.
 - Alternative: a ~30-row excerpt of the WAGO file.
@@ -166,39 +166,81 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
 
 **Time:**
 - Test-first costs are absorbed into the sessions, with no separate allocation.
-- The week-1 checkpoint is the tripwire. If WAGO → Ameise doesn't run end to end with baseline numbers by hour 10, the cut order applies then.
+- The week-1 checkpoint is the tripwire. If WAGO → Ameise doesn't run end to end by hour 10, the cut order applies then.
+  - *Amended 08.10.2026 (D18):* "with baseline numbers" was dropped from the tripwire, because the eval harness and baseline moved to session 6. The baseline still exists before the LLM step in session 7, as the spec requires.
 
 **D17. This repository never receives client data.**
 Client work runs in a separate clone of this repository; the client's files and everything a run produces stay there, and code flows only from here to the clone, never back. Committed data (fixtures, ground truth, test literals, recorded LLM requests and responses) holds only values taken from publicly downloadable manufacturer files, or synthetic values. A fix for a defect seen in client data comes back as the defect's shape and is reproduced here with synthetic values and invented names: no value, column header, sheet name or supplier name from a client file, in code, tests, commit messages, issues or docs.
 
+### Timebox
+
+**D18. The plan is confirmed, and the clock runs on logged hours.**
+
+**Clock:**
+- The scoping sessions don't count. The box starts with session 1, the spike.
+- Weeks are counted in plan sessions (5 per week), not calendar dates. A missed day must not raise a false alarm.
+- **Plan hours:** each plan session counts as 2 h for slip, whatever it actually took.
+- **End date:** a calendar end date for the box is held outside the repository. Whichever comes first, 40 logged hours or that date, triggers the end-of-box decision.
+
+**Timelog:**
+- `docs/timelog.md`, gitignored. It's internal scaffolding and stays out of the repo in case the repo goes public.
+- One row per **sitting**: date, hours, plan session(s) worked on, what got done, what slipped. A plan session is a unit of content, and a sitting is a block of time actually worked. Several sittings per day are fine.
+- Review summaries are appended to the same file: what went fine, and what slipped against plan.
+- The file exists only on this machine.
+- Decisions taken in a review, such as applying the cut order or changing the plan, go into `docs/decisions.md` as dated entries. The timelog holds the evidence, and `decisions.md` holds what was decided.
+
+**Review triggers:**
+- Every 10 logged hours: hours 10, 20, 30 and 40. The first is D16's tripwire.
+- Early trigger: a review fires at the next sitting once cumulative slip reaches 2 h, which is one plan session. Slip = logged hours minus 2 h per plan session finished so far.
+- Alternative: an extra trigger when one session runs past 150 %. Reason not to: one long session is usually absorbed by a short next one, so it would be noise.
+
+**Ordering changes against the draft:**
+- **Ground truth for A and the WAGO fixture move from session 5 to session 3**, ahead of the reader. Reader TDD and the 100 % pytest need the real rows, so they can't wait.
+  - Alternative: a stand-in fixture first.
+  - Reason not to: the reader tests would be written twice.
+- **The session-3 hand-check:**
+  - The author reads each ground-truth value in V0926 and confirms or types it.
+  - The agent may describe the file's structure (sheets, headers, column positions) but never supplies a value.
+  - Reason: global rule 1. A value the agent supplies and the author then accepts is still the agent's extraction, not an anchor.
+- **The provenance writer moves to session 2 and the Supplier Mapping store to session 4.** Both are TDD-critical under D16, so building them in sessions 8–9 would mean tests written after the code. A's hand-coded mapping is stored as a confirmed mapping, with the author recorded as the confirming human.
+- **The eval harness and baseline move to session 6**, so session 5 isn't planned to slip.
+
+**If the DoD isn't met at hour 20:**
+1. The cut order applies first.
+2. Whatever DoD still misses is finished in weeks 3–4, ahead of the polish list.
+3. The box ends at 40 logged hours or at the calendar end date, whichever comes first. If the DoD still isn't met then, the results report says what's missing, and the box isn't extended.
+
+- Alternatives: never spend weeks 3–4 on MVP work; finish the MVP whatever it takes.
+- Reason: the DoD is the portfolio piece's required core. A report that names its gaps at the cap is honest, and an extended box isn't a box.
+
 ## Open: next session
 
-1. **Confirm the week-by-week plan** below. This is the actual timebox outcome.
-2. **Create the root `CLAUDE.md`** the spec asks for (goal, hard rules, open questions, a pointer to this file).
+1. **Create the root `CLAUDE.md`** the spec asks for (goal, hard rules, open questions, a pointer to this file).
 
-### Draft plan (not confirmed)
+### Plan (confirmed 08.10.2026, D18)
 
-Sessions of 2 h each.
+Plan sessions of 2 h each. Actual hours go into `docs/timelog.md`.
 
 **Week 1, 10 h**
 
 | Session | Content |
 |---|---|
 | 1 | Ameise spike (D4), outcome recorded |
-| 2 | Repo skeleton (incl. data-file check, hook, CI per D16), Article Record + metadata, SQLite, batch ID |
-| 3–4 | WAGO reader, hand-coded mapping, normalisation (price unit, weight), identifier validation, Rejection, Ameise Exporter + export validation |
-| 5 | Ground truth A (~30 articles), eval harness, baseline numbers |
+| 2 | Repo skeleton + data-file guard (check script, hook, CI per D16); Article Record + rule-8 metadata; SQLite; batch ID; provenance record type and writer |
+| 3 | Fetch script with SHA-256 pin; hand-check ~30 ground-truth rows against V0926; build the WAGO fixture; WAGO reader |
+| 4 | Supplier Mapping store with confirmed state, A's hand-coded mapping stored as confirmed; normalisation (price unit, weight); identifier validation; Rejection |
+| 5 | Ameise Exporter, golden file, export validation; 100 % identifier pytest for A |
 
-Checkpoint at the end of week 1: WAGO → Ameise CSV runs end to end, and the baseline numbers exist.
+**Checkpoint, hour 10:** WAGO → Ameise CSV runs end to end.
 
 **Week 2, 10 h**
 
 | Session | Content |
 |---|---|
-| 6 | Generator for synthetic B |
-| 7 | Groq Mapping Proposals + Confidence, recorded adapter responses (D16) |
-| 8 | CLI Mapping Confirmation, stored Supplier Mapping, Value Review for repaired GTINs |
-| 9 | Structured provenance log, eval run on A and B |
+| 6 | Eval metric functions + harness, baseline numbers for A; generator B |
+| 7 | Groq adapter with recorded responses (D16); Mapping Proposals + Confidence |
+| 8 | CLI Mapping Confirmation flow; Value Review for repaired GTINs |
+| 9 | Eval run on A and B; slack |
 | 10 | Results report |
 
 **Cut order if the MVP falls behind** (drop from the top):

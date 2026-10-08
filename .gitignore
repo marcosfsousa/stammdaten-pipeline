@@ -4,3 +4,6 @@
 # Fetched public files, generator B output; database, logs, exports (D16)
 input/
 out/
+
+# Internal time tracking, local only (D18)
+docs/timelog.md
