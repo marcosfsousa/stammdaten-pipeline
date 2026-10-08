@@ -198,10 +198,9 @@ Client work runs in a separate clone of this repository; the client's files and 
 - **Ground truth for A and the WAGO fixture move from session 5 to session 3**, ahead of the reader. Reader TDD and the 100 % pytest need the real rows, so they can't wait.
   - Alternative: a stand-in fixture first.
   - Reason not to: the reader tests would be written twice.
-- **The session-3 hand-check:**
-  - The author reads each ground-truth value in V0926 and confirms or types it.
-  - The agent may describe the file's structure (sheets, headers, column positions) but never supplies a value.
-  - Reason: global rule 1. A value the agent supplies and the author then accepts is still the agent's extraction, not an anchor.
+- **The session-3 hand-check:** Marcos copies or types each ground-truth value from V0926 as opened in Excel, and writes normalised fields as the rules say they should come out. The agent provides an empty template and may name sheets, columns and criteria for choosing rows, but never supplies a row or a value. Rows are picked in Excel, not by script.
+  - Reason: global rule 1. A value the agent supplies and the author then accepts is still the agent's extraction, not an anchor. Code reading V0926 with the reader's library also shares the reader's failure modes, such as how float noise in weights is read.
+  - *Amended 08.10.2026:* this replaces the definition committed in 89c307f, in which the author "reads each value and confirms or types it" and the agent "may describe the file's structure". "Confirm" was dropped because no value comes from the agent. Picking rows was added as a manual step, and the agent's part is now limited to an empty template and naming sheets, columns and criteria for choosing rows. The reason gained its second sentence.
 - **The provenance writer moves to session 2 and the Supplier Mapping store to session 4.** Both are TDD-critical under D16, so building them in sessions 8–9 would mean tests written after the code. A's hand-coded mapping is stored as a confirmed mapping, with the author recorded as the confirming human.
 - **The eval harness and baseline move to session 6**, so session 5 isn't planned to slip.
 
