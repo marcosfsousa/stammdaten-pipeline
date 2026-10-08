@@ -59,6 +59,7 @@ Reason: B is the "unknown supplier" case that gives the LLM step meaning.
 - **B = synthetic, generated from a seed by a script, not by an LLM:** keeps the generator's habits out of the model under test. The ground truth is exact and free, and there is no copyright question. The planted mess is modelled on the real Kaiser and JUNG files: mixed part-number formats (dots, slashes, spaces), EANs stored as numbers, some in scientific notation, a few wrong check digits, decimal-comma prices, pack units, gaps. No EAN-8, because none of the real files contains one. GTINs come from the GS1 restricted-circulation prefix (2…).
 - Caveat for the write-up: the eval measures only the mess that was planted.
 - Manufacturer files are fetched by a script and stay out of the repo.
+- *Amended 08.10.2026:* this holds for files, with no exception. No full manufacturer file, and no excerpt of one, is ever committed. Individual values are committed under D16: the WAGO fixture's identifiers, A's ground-truth fields taken from V0926, and the Kaiser and JUNG test literals.
 
 **D10. Human-in-the-loop sits at the Mapping Confirmation, once per Supplier.**
 - Invalid leads to Rejection; uncertain leads to Value Review.
@@ -91,10 +92,89 @@ Reason: a table built from A would solve A trivially and muddy the eval.
 - Code, docs, logs and CLI in English. German only where JTL requires it and in source data.
 - Review step: CLI [OQ5].
 
+## 08.10.2026: Scoping session 2
+
+### Testing and data
+
+**D16. Test policy.**
+
+**Boundary:** tests prove the code obeys the rules; `eval/` measures how good its output is. LLM output quality is never a test. Rule compliance is never left to the eval alone.
+
+**Strict TDD on the critical path; everything else is written directly.**
+Alternatives: TDD only on code that earns a test; TDD on everything.
+Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn't, to protect the timebox.
+- *Failing test first:*
+  - every data-path stage: reader → mapping → normalisation → validation → Rejection / Value Review routing → SQLite upsert → Exporter;
+  - batch-ID tagging and provenance log records;
+  - the Supplier Mapping store and its confirmed/unconfirmed state;
+  - the Groq adapter;
+  - the eval metric functions.
+- *Written directly:* CLI prompts and layout, generator B, eval harness wiring, the fetch script, the report.
+- *Tie-break for new code:* it is critical if a bug in it could change a value in the Ameise CSV, a log record or an eval number.
+
+**What the tests cover:**
+1. **Hard rules.** Each rule gets at least one test that fails when the rule is broken.
+   - Rule 2 gets three tests:
+     - an import check: the deterministic modules can't import the LLM client;
+     - a run with a confirmed Supplier Mapping makes zero LLM calls;
+     - an unconfirmed Mapping Proposal can't reach normalisation.
+   - Rule 1: when the fake proposes an identifier not in the source, the row ends in Rejection.
+2. **Validators and normalisers.** Table-driven tests with hand-written expected outputs.
+   - Real Kaiser and JUNG values in the tables are limited to the identifier literals under "Committed data".
+   - Every other raw value is synthetic but reproduces the real files' quirks, for the same reason as the WAGO fixture.
+
+   Generator B keeps its own list of planted mess. A link test checks that every kind of mess B plants has at least one test case.
+   - Alternative: one list shared by tests and generator.
+   - Reason: a shared list lets a wrong entry confirm itself (global rule 1).
+3. **GTIN properties.** Hypothesis, for the GTIN functions only. One property: padding with leading zeros never changes the check digit, which is D11's premise.
+4. **Ameise Exporter.** One golden file, written by hand from the documented format or from the spike's accepted import. It is never regenerated from Exporter output, and there is no snapshot-update flag.
+5. **Identifier exact match.** For A, a pytest on the ground truth holds it at 100 %. The eval run exits non-zero below 100 % for every Supplier.
+6. **Groq adapter.** Tested against real responses recorded once in session 7: a valid response, a schema violation, a refusal or empty response, and an HTTP error. Re-recorded by hand when the pinned model ID changes.
+7. **Bug fixes.** Every fix gets a regression test on the defect's shape (global rule 3).
+
+**Mechanics:**
+- pytest, plus Hypothesis as above. No coverage target.
+- Tests use no network; pipeline tests fake the LLM at the D14 interface.
+- GitHub Actions runs pytest on every push. The eval stays manual.
+
+**Committed data:**
+- **No full manufacturer file, and no excerpt of one** (D9).
+- **The WAGO fixture is a hand-built XLSX in WAGO's layout:** the same headers (including "Bezeichung"), column order and cell types. Its identifiers are real. Every other value is synthetic but reproduces WAGO's quirks: a Preiseinheit of 100, float noise in the weights, dashes in every part number.
+- **The fixture tests the code against our model of WAGO.** The local eval run on the full file tests that model against reality, so the eval on A is never cut.
+- **Ground truth for A:** identifiers, manufacturer, unit and weight. No price, no name.
+  - The values are checked by hand against the full V0926 file and are never produced by the reader under test.
+  - Price accuracy is measured on B only, and the results report says so.
+- **Test literals:** 6–8 Kaiser and JUNG identifiers, each carrying its source file name and version.
+- Alternative: a ~30-row excerpt of the WAGO file.
+  - Reason: the history survives a switch to public, so an excerpt would be published then. Prices are the commercially sensitive part of a price list and the part that drifts.
+
+**Drift:**
+- The fetch script pins V0926's file name and SHA-256. On a mismatch it stops and asks for the ground truth to be re-checked.
+- The setup steps say to keep a copy of V0926 outside the clone; the pinned SHA-256 identifies it.
+
+**Guard against committed data files:**
+- **Gitignored directories:** `input/` (fetched public files, generator B output) and `out/` (database, logs, exports).
+- **The check:** `scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .csv .tsv .zip .xml .db .sqlite` outside `tests/fixtures/` and `eval/ground_truth/`.
+  - `.json` and `.toml` are allowed.
+  - `.xml` is blocked because a full catalogue can come as XML.
+- **It runs in two places:**
+  - as a pre-commit hook in `.githooks/`, enabled with `git config core.hooksPath .githooks` in the setup steps;
+  - as a step in the CI job.
+- **Bypass guard:** the committed `.claude/settings.json` denies force-push and `git commit --no-verify` / `-n`, so the guard travels with the hook. Combined short flags such as `-an` get past the patterns; CI catches those. Deny rules tied to this machine's paths stay in `settings.local.json` and are never committed.
+- **Before the repo goes public:** a README checklist line says to run the check over the whole history. Not built now.
+- Built in session 2, as part of the skeleton.
+
+**Time:**
+- Test-first costs are absorbed into the sessions, with no separate allocation.
+- The week-1 checkpoint is the tripwire. If WAGO → Ameise doesn't run end to end with baseline numbers by hour 10, the cut order applies then.
+
+**D17. This repository never receives client data.**
+Client work runs in a separate clone of this repository; the client's files and everything a run produces stay there, and code flows only from here to the clone, never back. Committed data (fixtures, ground truth, test literals, recorded LLM requests and responses) holds only values taken from publicly downloadable manufacturer files, or synthetic values. A fix for a defect seen in client data comes back as the defect's shape and is reproduced here with synthetic values and invented names: no value, column header, sheet name or supplier name from a client file, in code, tests, commit messages, issues or docs.
+
 ## Open: next session
 
-1. **Test policy:** define what earns a test. This has to be settled before the first pipeline code (session 2 in the draft plan).
-2. **Confirm the week-by-week plan** below. This is the actual timebox outcome.
+1. **Confirm the week-by-week plan** below. This is the actual timebox outcome.
+2. **Create the root `CLAUDE.md`** the spec asks for (goal, hard rules, open questions, a pointer to this file).
 
 ### Draft plan (not confirmed)
 
@@ -105,7 +185,7 @@ Sessions of 2 h each.
 | Session | Content |
 |---|---|
 | 1 | Ameise spike (D4), outcome recorded |
-| 2 | Repo skeleton, Article Record + metadata, SQLite, batch ID |
+| 2 | Repo skeleton (incl. data-file check, hook, CI per D16), Article Record + metadata, SQLite, batch ID |
 | 3–4 | WAGO reader, hand-coded mapping, normalisation (price unit, weight), identifier validation, Rejection, Ameise Exporter + export validation |
 | 5 | Ground truth A (~30 articles), eval harness, baseline numbers |
 
@@ -116,15 +196,16 @@ Checkpoint at the end of week 1: WAGO → Ameise CSV runs end to end, and the ba
 | Session | Content |
 |---|---|
 | 6 | Generator for synthetic B |
-| 7 | Groq Mapping Proposals + Confidence |
+| 7 | Groq Mapping Proposals + Confidence, recorded adapter responses (D16) |
 | 8 | CLI Mapping Confirmation, stored Supplier Mapping, Value Review for repaired GTINs |
 | 9 | Structured provenance log, eval run on A and B |
 | 10 | Results report |
 
 **Cut order if the MVP falls behind** (drop from the top):
-1. Value Review → weeks 3–4
-2. LLM proposals for A (measure only B)
-3. Fewer ground-truth articles for A
+1. Validator test cases fall back to a list shared with generator B, except GTIN check-digit and leading-zero cases, which stay hand-written from the real identifier literals (D16)
+2. Value Review → weeks 3–4
+3. LLM proposals for A (measure only B)
+4. Fewer ground-truth articles for A
 
 **Weeks 3–4, max. 20 h**, taken in priority order until the hours run out:
 1. Rollback command
@@ -134,3 +215,4 @@ Checkpoint at the end of week 1: WAGO → Ameise CSV runs end to end, and the ba
 5. Confidence via agreement across two runs
 6. Log report an owner can read
 7. Update the results report
+8. Eval in CI with a hosted LLM or LangSmith (tool chosen if the item is reached)

@@ -1,0 +1,6 @@
+# Machine-specific Claude Code settings (D16)
+.claude/settings.local.json
+
+# Fetched public files, generator B output; database, logs, exports (D16)
+input/
+out/
