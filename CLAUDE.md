@@ -6,7 +6,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Start of every session
 
-1. Read `docs/decisions.md`. Its "Plan" section says which plan session comes next; `docs/timelog.md` (local only) says how many hours are logged.
+1. Read `docs/decisions.md` for D1–D18 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
 2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
 3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
 
