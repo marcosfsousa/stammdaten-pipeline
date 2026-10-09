@@ -12,7 +12,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Current state
 
-Scoping is finished (D1–D18). The box has not started. **Next: plan session 1, the Ameise spike (D4)** — one 2 h sitting, hard stop, outcome recorded in `docs/decisions.md`.
+Scoping is finished (D1–D18). The box has not started. **Next: plan session 1, the Ameise spike (D4)** — one 2 h sitting, hard stop, outcome recorded in `docs/decisions.md`. The plan is filed as GitHub issues #1–#19 (`ready-for-agent`, except #5, which is `human`); work the issues whose blockers are all closed.
 
 ## Hard rules
 

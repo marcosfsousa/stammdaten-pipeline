@@ -220,6 +220,8 @@ Client work runs in a separate clone of this repository; the client's files and 
 
 Plan sessions of 2 h each. Actual hours go into `docs/timelog.md`.
 
+*Filed 09.10.2026:* the plan from here on is tracked as GitHub issues #1–#19, with blocking edges as “blocked by” links; each issue names its plan session. The issues lead, and this section is not updated further. The weeks 3–4 list stays unfiled until the hour-20 review. Decisions D1–D18 and the rules remain authoritative in this file; a new decision is recorded here, not in an issue.
+
 **Week 1, 10 h**
 
 | Session | Content |
