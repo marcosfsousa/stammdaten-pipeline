@@ -214,7 +214,7 @@ Client work runs in a separate clone of this repository; the client's files and 
 
 ## Open: next session
 
-1. **Create the root `CLAUDE.md`** the spec asks for (goal, hard rules, open questions, a pointer to this file).
+1. **Plan session 1: the Ameise spike (D4).** The root `CLAUDE.md` was created on 09.10.2026.
 
 ### Plan (confirmed 08.10.2026, D18)
 

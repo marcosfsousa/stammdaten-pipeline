@@ -1,0 +1,55 @@
+# Stammdaten Pipeline
+
+Turns supplier product data in mixed formats into validated, format-neutral Article Records and exports them as a file JTL-Ameise can import into JTL-Wawi. Every step leaves an audit trail a non-technical owner can read. The point is the discipline around reading files: the LLM proposes and a human or a rule confirms, uncertain values stop at review, every run can be traced and rolled back, and the result is measured, not asserted.
+
+Updated at the end of each session (spec, "Working method").
+
+## Start of every session
+
+1. Read `docs/decisions.md`. Its "Plan" section says which plan session comes next; `docs/timelog.md` (local only) says how many hours are logged.
+2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
+3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
+
+## Current state
+
+Scoping is finished (D1–D18). The box has not started. **Next: plan session 1, the Ameise spike (D4)** — one 2 h sitting, hard stop, outcome recorded in `docs/decisions.md`.
+
+## Hard rules
+
+Copied from `docs/spec.md`; the spec is authoritative if the two ever differ.
+
+1. **Identifiers are copied, never generated.** Article numbers, manufacturer part numbers and GTINs come verbatim from the source and are checked against format rules, including the GTIN check digit. If the model's output contains an identifier that isn't in the source, the row is rejected.
+2. **Deterministic backbone.** Normalisation, validation, upsert and export are plain code. The LLM works only before the point where both paths converge.
+3. **Missing stays missing.** A field the source doesn't contain is empty and flagged. It's never filled with a plausible guess.
+4. **Row-level rejection.** An error in an import-critical field blocks the whole row, not the run.
+5. **Every run has a batch ID.** All changes from a run can be undone together.
+6. **The log is written by code.** Provenance is recorded deterministically at each stage, never summarised by a model.
+7. **One mapping confirmation per supplier.** A human confirms how a supplier's columns map to the schema once. The confirmed mapping is stored and reused until the supplier's format changes.
+8. **Per-field metadata from v1.** Every output value carries its source, its kind and a confidence. Kinds: read verbatim, derived by a rule, coded from a lookup, or interpreted by the model.
+
+In the MVP, rules 5 and 6 are thin versions (D7).
+
+## Open questions
+
+Status of the spec's open questions [OQ1–14]:
+
+| OQ | Status |
+|---|---|
+| 1 Article schema | Settled: ~8 fields (D8). **Open:** Ameise column names, mapped after the spike. |
+| 2 Ameise validation depth | **Open:** decided by the spike's outcome (D4). |
+| 3 Mapping proposals | Settled: LLM proposes every column, value-based check (D13). |
+| 4 Confidence | Settled: value-based evidence (D12). |
+| 5 Review step | Settled: CLI (D15). |
+| 6, 7 Storage, models | Settled: SQLite, Groq behind a thin interface (D14). |
+| 8 Sample data | Settled: WAGO as A, synthetic B (D9); sources in `docs/sources.md`. |
+| 9 PDF | Out of the 4-week box (D5). |
+| 10, 11, 12 Matching, stale data, agent frameworks | Out of the 4-week box (D6). |
+| 13, 14 Repo layout, language | Settled: `eval/` as its own module, English (D15). |
+
+## Working rules
+
+- **No client data, ever (D17).** Client work runs in a separate clone. Nothing from a client file — value, header, sheet or supplier name — enters code, tests, commits, issues or docs here.
+- **No manufacturer file, and no excerpt of one, is committed (D9, D16).** Fetched files go in `input/`, run output in `out/`; both are gitignored. Only the values D16 lists under "Committed data" are committed.
+- **Tests (D16):** strict TDD on the critical path — a bug there could change a value in the Ameise CSV, a log record or an eval number. LLM output quality is measured in `eval/`, never tested.
+- **Ground truth for A (D18):** the author types every value from V0926; the agent supplies an empty template and selection criteria, never a row or a value.
+- **Timelog (D18):** one row per sitting in `docs/timelog.md`. Review at every 10 logged hours, or once slip reaches 2 h. Decisions from a review go into `docs/decisions.md`.
