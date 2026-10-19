@@ -212,6 +212,15 @@ Client work runs in a separate clone of this repository; the client's files and 
 - Alternatives: never spend weeks 3–4 on MVP work; finish the MVP whatever it takes.
 - Reason: the DoD is the portfolio piece's required core. A report that names its gaps at the cap is honest, and an extended box isn't a box.
 
+## 19.10.2026: Plan session 1
+
+**D19. Spike outcome [OQ2, rest of OQ1]: no real import; the Exporter is built against the documented format plus what the spike observed.**
+JTL-Wawi 2.1.3 ran with a test company database, and Ameise read a synthetic four-row CSV with the import type *Artikel > Artikelstammdaten*. No row was imported: each run logged `0 Artikel importiert!`, and a read-only query found 0 articles in the database. The last run logged `Das übergebene Land der Lieferadresse ist ungültig.` once per row; its cause wasn't found inside the 2 h. The column mapping, value rules and file settings are in `docs/ameise-format.md`, each with its source, and the golden file is written from that file.
+Alternative: go past the hard stop to find the address error.
+Reason: D4 sets the hard stop, and the fallback is what D4 prescribes. A real import stays item 3 on the weeks 3–4 list.
+- Finding for hard rule 3: Ameise converts an empty `Artikelgewicht` to 0, with a warning only. A missing weight can't reach Wawi as an empty cell. How the Exporter handles it is decided in session 5.
+- Finding for the Exporter: Ameise's default encoding is `windows-1252`. The import template has to be switched to UTF-8, or the Exporter writes windows-1252.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
