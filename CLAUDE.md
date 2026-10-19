@@ -6,13 +6,15 @@ Updated at the end of each session (spec, "Working method").
 
 ## Start of every session
 
-1. Read `docs/decisions.md` for D1–D18 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
+1. Read `docs/decisions.md` for D1–D19 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
 2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
 3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
 
 ## Current state
 
-Scoping is finished (D1–D18). The box has not started. **Next: plan session 1, the Ameise spike (D4)** — one 2 h sitting, hard stop, outcome recorded in `docs/decisions.md`. The plan is filed as GitHub issues #1–#19 (`ready-for-agent`, except #5, which is `human`); work the issues whose blockers are all closed.
+The box started on 19.10.2026. Plan session 1, the Ameise spike, is done (D19, issue #1 closed): no real import, so the Exporter is built against `docs/ameise-format.md`, and a real import stays item 3 on the weeks 3–4 list. **Next: #2, repo skeleton** — on 19.10.2026 the only open issue with all blockers closed. The plan is filed as GitHub issues #1–#19 (`ready-for-agent`, except #5, which is `human`); work the issues whose blockers are all closed.
+
+This machine has a JTL-Wawi 2.1.3 test instance (company database `eazybusiness`, synthetic data only). Its Windows services are set to start automatically (checked 19.10.2026): the two JTL.MessageBroker (EventBus) services, JTL-ServiceBridge, SQL Server (JTLWAWI) and its CEIP telemetry service. Set them to manual start.
 
 ## Hard rules
 
@@ -35,8 +37,8 @@ Status of the spec's open questions [OQ1–14]:
 
 | OQ | Status |
 |---|---|
-| 1 Article schema | Settled: ~8 fields (D8). **Open:** Ameise column names, mapped after the spike. |
-| 2 Ameise validation depth | **Open:** decided by the spike's outcome (D4). |
+| 1 Article schema | Settled: ~8 fields (D8); Ameise field names and value rules in `docs/ameise-format.md` (D19), gaps marked UNCONFIRMED. |
+| 2 Ameise validation depth | Settled: documented format, no real import (D19). A real import is item 3 on the weeks 3–4 list. |
 | 3 Mapping proposals | Settled: LLM proposes every column, value-based check (D13). |
 | 4 Confidence | Settled: value-based evidence (D12). |
 | 5 Review step | Settled: CLI (D15). |
