@@ -244,3 +244,60 @@ def test_provenance_payload_is_stored_as_canonical_json(store):
 
     (new,) = rows(store, "SELECT new FROM provenance WHERE field = 'gtin'")[0]
     assert new == json.dumps(json.loads(new), sort_keys=True, separators=(",", ":"))
+
+
+# --- atomicity holds whatever transaction mode the caller's connection uses
+
+CONNECTION_MODES = {
+    "default": {},
+    "isolation_level=None": {"isolation_level": None},
+    "autocommit=True": {"autocommit": True},
+    "autocommit=False": {"autocommit": False},
+}
+
+
+@pytest.mark.parametrize("mode", CONNECTION_MODES)
+def test_field_write_and_provenance_are_atomic_in_every_connection_mode(mode, monkeypatch):
+    store = Store(sqlite3.connect(":memory:", **CONNECTION_MODES[mode]))
+    calls = []
+
+    def failing_write(conn, record):
+        calls.append(record)
+        if len(calls) == 3:
+            raise sqlite3.OperationalError("disk full")
+        provenance.write(conn, record)
+
+    monkeypatch.setattr("stammdaten.store.provenance.write", failing_write)
+    store.open_batch(started_by="marcos")
+    with pytest.raises(sqlite3.OperationalError):
+        store.upsert(SUPPLIER, make_record())
+
+    assert len(calls) == 3
+    assert rows(store, "SELECT COUNT(*) FROM article_fields") == [(0,)]
+    assert rows(store, "SELECT COUNT(*) FROM provenance") == [(0,)]
+
+
+@pytest.mark.parametrize("mode", ["default", "isolation_level=None", "autocommit=True"])
+def test_successful_upsert_is_committed(mode, tmp_path):
+    path = tmp_path / "store.sqlite"
+    store = Store(sqlite3.connect(path, **CONNECTION_MODES[mode]))
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    other = sqlite3.connect(path)
+    assert other.execute("SELECT COUNT(*) FROM article_fields").fetchone() == (len(FIELDS),)
+    assert other.execute("SELECT COUNT(*) FROM provenance").fetchone() == (len(FIELDS),)
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_blank_supplier_article_number_cannot_be_upserted(store, key):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.upsert(SUPPLIER, make_record(supplier_article_number=fv(key)))
+
+
+@pytest.mark.parametrize("supplier", ["", "   ", None])
+def test_blank_supplier_cannot_be_upserted(store, supplier):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.upsert(supplier, make_record())

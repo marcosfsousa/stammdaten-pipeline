@@ -109,3 +109,9 @@ def test_record_is_immutable():
     with pytest.raises(AttributeError):
         record.name = fv("other")
     assert replace(record, name=fv("other")).name.value == "other"
+
+
+@pytest.mark.parametrize("value", ["NaN", "sNaN", "Infinity", "-Infinity"])
+def test_non_finite_decimals_are_rejected(value):
+    with pytest.raises(ValueError):
+        fv(Decimal(value))

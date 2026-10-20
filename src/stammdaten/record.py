@@ -33,6 +33,8 @@ class FieldValue:
     def __post_init__(self):
         if self.value is not None and not isinstance(self.value, (str, Decimal)):
             raise TypeError(f"value must be str, Decimal or None, not {type(self.value).__name__}")
+        if isinstance(self.value, Decimal) and not self.value.is_finite():
+            raise ValueError(f"value must be a finite Decimal, got {self.value}")
         if not isinstance(self.source, Source):
             raise TypeError("source must be a Source")
         if not isinstance(self.kind, FieldKind):

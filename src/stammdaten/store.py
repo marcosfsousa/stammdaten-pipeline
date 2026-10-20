@@ -3,6 +3,7 @@ and leaves a provenance record in the same transaction (rule 6)."""
 
 import secrets
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -88,13 +89,15 @@ class Store:
     def upsert(self, supplier: str, record: ArticleRecord) -> None:
         if self._batch_id is None:
             raise RuntimeError("upsert outside an open batch")
+        if not isinstance(supplier, str) or not supplier.strip():
+            raise ValueError("a record cannot be upserted without a supplier")
         key = record.supplier_article_number.value
-        if key is None:
+        if key is None or not key.strip():
             raise ValueError("a record without a supplier article number cannot be upserted")
 
         ts = self._clock()
         current = self._current_states(supplier, key)
-        with self.conn:
+        with self._atomic():
             for field in FIELDS:
                 new = _state(getattr(record, field))
                 old = current.get(field)
@@ -120,6 +123,22 @@ class Store:
                     old=old,
                     new=new,
                 ))
+
+    @contextmanager
+    def _atomic(self):
+        """Field writes and their provenance commit or roll back together, whatever
+        transaction mode the caller's connection uses. `with conn:` alone is not
+        enough: under isolation_level=None or autocommit=True each statement
+        commits on its own. A savepoint opens a transaction in every mode, and
+        releasing the outermost one commits it."""
+        self.conn.execute("SAVEPOINT upsert")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK TO upsert")
+            self.conn.execute("RELEASE upsert")
+            raise
+        self.conn.execute("RELEASE upsert")
 
     def _current_states(self, supplier: str, key: str) -> dict[str, dict]:
         cursor = self.conn.execute(
