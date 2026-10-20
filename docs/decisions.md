@@ -49,6 +49,7 @@ Reason: half a day is 20 % of the MVP budget. If JTL-Wawi doesn't run with a tes
 - weight
 
 Every field carries the rule-8 metadata. Not in the MVP: descriptions, categories, images, variants. Ameise column names are mapped after the spike.
+- *Amended 20.10.2026 (#3):* weight is stored with a separate `weight_unit` field, so the record has 10 fields: price and currency are two, and weight and weight unit are two. Reason: fixing kg in the record would be a normalisation decision taken before the reader exists. Converting to the unit a target format needs is the Exporter's job.
 
 ### Data and evaluation
 
