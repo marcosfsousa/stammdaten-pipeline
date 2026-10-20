@@ -158,6 +158,7 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
   - `.json` and `.toml` are allowed.
   - `.xml` is blocked because a full catalogue can come as XML.
   - *Amended 20.10.2026:* the ground-truth directory is `src/stammdaten/eval/ground_truth/`. D15 puts `eval` inside the one package, and the package uses a `src/` layout, so a root-level `eval/ground_truth/` would sit outside it.
+  - *Amended 20.10.2026:* `.xlsb .ods .gz .tar .7z` are blocked as well. The PR #20 review found they passed the check; binary Excel, OpenDocument sheets and compressed CSV are realistic price-list formats, and `.gz` also covers `x.csv.gz`.
 - **It runs in two places:**
   - as a pre-commit hook in `.githooks/`, enabled with `git config core.hooksPath .githooks` in the setup steps;
   - as a step in the CI job.
