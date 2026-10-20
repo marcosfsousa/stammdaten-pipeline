@@ -12,7 +12,8 @@ import sys
 from pathlib import PurePosixPath
 
 BLOCKED_EXTENSIONS = {
-    ".xlsx", ".xls", ".xlsm", ".csv", ".tsv", ".zip", ".xml", ".db", ".sqlite",
+    ".xlsx", ".xls", ".xlsm", ".xlsb", ".ods", ".csv", ".tsv",
+    ".zip", ".gz", ".tar", ".7z", ".xml", ".db", ".sqlite",
 }
 ALLOWED_DIRS = ("tests/fixtures/", "src/stammdaten/eval/ground_truth/")
 

@@ -28,7 +28,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
 ## Data-file guard
 
-`scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .csv .tsv .zip .xml .db .sqlite` outside `tests/fixtures/` and `src/stammdaten/eval/ground_truth/` (D16). It runs as the pre-commit hook and as a step in CI. Fetched files go in `input/`, run output in `out/`; both are gitignored.
+`scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .xlsb .ods .csv .tsv .zip .gz .tar .7z .xml .db .sqlite` outside `tests/fixtures/` and `src/stammdaten/eval/ground_truth/` (D16). It runs as the pre-commit hook and as a step in CI. Fetched files go in `input/`, run output in `out/`; both are gitignored.
 
 ## Before the repo goes public
 
