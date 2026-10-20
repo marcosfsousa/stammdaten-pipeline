@@ -49,6 +49,7 @@ Reason: half a day is 20 % of the MVP budget. If JTL-Wawi doesn't run with a tes
 - weight
 
 Every field carries the rule-8 metadata. Not in the MVP: descriptions, categories, images, variants. Ameise column names are mapped after the spike.
+- *Amended 20.10.2026 (#3):* weight is stored with a separate `weight_unit` field, so the record has 10 fields: price and currency are two, and weight and weight unit are two. Reason: fixing kg in the record would be a normalisation decision taken before the reader exists. Converting to the unit a target format needs is the Exporter's job.
 
 ### Data and evaluation
 
@@ -271,3 +272,4 @@ Plan sessions of 2 h each. Actual hours go into `docs/timelog.md`.
 7. Update the results report
 8. Eval in CI with a hosted LLM or LangSmith (tool chosen if the item is reached)
 9. Data-file guard on merges: the pre-commit hook runs only on `git commit`, so a clean `git merge` or a `git cherry-pick` of a commit carrying a blocked file gets past it, and CI is the only net (D16, D17: cherry-pick is the obvious route back from the client clone). A `pre-merge-commit` hook covers merges; cherry-pick has no hook point. *Added 20.10.2026 from the PR #20 review; it ranks last and doesn't take precedence over any item above or over the week 1–2 plan.*
+10. Batch state held in the database, not only in memory: the one-open-batch guard lives in the `Store` instance, so two stores on the same file can each open a batch, and a run that crashes leaves its batch `status='open'` for good. The rollback command (item 1) needs a batch's status to be trustworthy (D7). *Added 20.10.2026 from the PR #22 review; it ranks last.*

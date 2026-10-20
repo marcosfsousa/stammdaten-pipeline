@@ -1,0 +1,303 @@
+import json
+import sqlite3
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from stammdaten import provenance
+from stammdaten.provenance import ProvenanceRecord
+from stammdaten.record import FIELDS, FieldKind, FieldValue, Source
+from stammdaten.store import Store
+
+from test_record import SRC, fv, make_record
+
+SUPPLIER = "supplier-a"
+
+
+class Ticker:
+    """Deterministic clock and batch IDs, so expected records are written by hand."""
+
+    def __init__(self):
+        self.ticks = 0
+        self.batches = 0
+
+    def now(self):
+        self.ticks += 1
+        return f"2026-10-20T17:00:{self.ticks:02d}+00:00"
+
+    def batch_id(self):
+        self.batches += 1
+        return f"batch-{self.batches}"
+
+
+@pytest.fixture
+def store():
+    ticker = Ticker()
+    return Store(sqlite3.connect(":memory:"), clock=ticker.now, new_batch_id=ticker.batch_id)
+
+
+def rows(store, sql, *params):
+    return store.conn.execute(sql, params).fetchall()
+
+
+# --- criterion 1: every field stored with source, Field Kind and Confidence
+
+
+def test_upsert_stores_every_field_with_its_metadata(store):
+    record = make_record(
+        name=fv("Test article", kind=FieldKind.MODEL, confidence=0.4),
+        weight=fv(None, kind=FieldKind.VERBATIM, confidence=0.0),
+    )
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, record)
+
+    stored = store.get(SUPPLIER, "A-1001")
+    assert stored == record
+
+
+def test_stored_values_are_text_and_null_never_a_guess(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(weight=fv(None)))
+
+    by_field = dict(rows(
+        store, "SELECT field, value FROM article_fields WHERE supplier_article_number = ?", "A-1001",
+    ))
+    assert by_field["gtin"] == "02000000000008"
+    assert by_field["net_purchase_price"] == "12.34"
+    assert by_field["weight"] is None
+    assert set(by_field) == set(FIELDS)
+
+
+def test_record_without_supplier_article_number_cannot_be_upserted(store):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.upsert(SUPPLIER, make_record(supplier_article_number=fv(None)))
+
+
+def test_same_article_number_from_two_suppliers_are_two_records(store):
+    store.open_batch(started_by="marcos")
+    store.upsert("supplier-a", make_record())
+    store.upsert("supplier-b", make_record(name=fv("Other name")))
+
+    assert store.get("supplier-a", "A-1001").name.value == "Test article"
+    assert store.get("supplier-b", "A-1001").name.value == "Other name"
+
+
+# --- rule 5: every write is tagged with the batch ID of the run that made it
+
+
+def test_upsert_outside_an_open_batch_is_refused(store):
+    with pytest.raises(RuntimeError):
+        store.upsert(SUPPLIER, make_record())
+
+
+def test_upsert_after_the_batch_is_closed_is_refused(store):
+    store.open_batch(started_by="marcos")
+    store.close_batch()
+    with pytest.raises(RuntimeError):
+        store.upsert(SUPPLIER, make_record())
+
+
+def test_every_field_row_carries_the_open_batch_id(store):
+    batch_id = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    tags = rows(store, "SELECT DISTINCT batch_id FROM article_fields")
+    assert tags == [(batch_id,)]
+
+
+def test_a_changed_field_is_retagged_with_the_later_batch(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=fv(Decimal("13.00"))))
+
+    tags = dict(rows(store, "SELECT field, batch_id FROM article_fields"))
+    assert tags["net_purchase_price"] == second
+    assert tags["name"] == "batch-1"
+
+
+def test_batch_row_records_who_when_and_status(store):
+    batch_id = store.open_batch(started_by="marcos")
+    store.close_batch(status="finished")
+
+    assert rows(store, "SELECT batch_id, started_at, finished_at, started_by, status FROM batches") == [
+        (batch_id, "2026-10-20T17:00:01+00:00", "2026-10-20T17:00:02+00:00", "marcos", "finished"),
+    ]
+
+
+def test_only_one_batch_open_at_a_time(store):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(RuntimeError):
+        store.open_batch(started_by="marcos")
+
+
+# --- rule 6: every write leaves a provenance record produced by code
+
+
+def test_insert_leaves_one_provenance_record_per_field(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    records = store.provenance()
+    assert [r.field for r in records] == list(FIELDS)
+    assert records[2] == ProvenanceRecord(
+        batch_id="batch-1",
+        ts="2026-10-20T17:00:02+00:00",
+        stage="upsert",
+        supplier=SUPPLIER,
+        supplier_article_number="A-1001",
+        field="gtin",
+        old=None,
+        new={
+            "value": "02000000000008",
+            "source": {"file": "prices.xlsx", "sheet": "Sheet1", "column": "EAN", "row": 7},
+            "kind": "verbatim",
+            "confidence": 1.0,
+        },
+    )
+
+
+def test_update_records_the_old_and_new_field_state(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.close_batch()
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=fv(Decimal("13.00"), kind=FieldKind.RULE, confidence=0.9)))
+
+    records = [r for r in store.provenance() if r.batch_id == "batch-2"]
+    assert records == [ProvenanceRecord(
+        batch_id="batch-2",
+        ts="2026-10-20T17:00:05+00:00",
+        stage="upsert",
+        supplier=SUPPLIER,
+        supplier_article_number="A-1001",
+        field="net_purchase_price",
+        old={
+            "value": "12.34",
+            "source": {"file": "prices.xlsx", "sheet": "Sheet1", "column": "EAN", "row": 7},
+            "kind": "verbatim",
+            "confidence": 1.0,
+            "batch_id": "batch-1",
+        },
+        new={
+            "value": "13.00",
+            "source": {"file": "prices.xlsx", "sheet": "Sheet1", "column": "EAN", "row": 7},
+            "kind": "rule",
+            "confidence": 0.9,
+        },
+    )]
+
+
+def test_metadata_change_alone_is_a_write(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    moved = FieldValue("Test article", replace(SRC, row=8), FieldKind.VERBATIM, 1.0)
+    store.upsert(SUPPLIER, make_record(name=moved))
+
+    assert [r.field for r in store.provenance() if r.batch_id == second] == ["name"]
+
+
+def test_unchanged_record_writes_nothing(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.close_batch()
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    assert [r for r in store.provenance() if r.batch_id == "batch-2"] == []
+    assert rows(store, "SELECT DISTINCT batch_id FROM article_fields") == [("batch-1",)]
+
+
+def test_field_write_rolls_back_when_provenance_write_fails(store, monkeypatch):
+    calls = []
+
+    def failing_write(conn, record):
+        calls.append(record)
+        if len(calls) == 3:
+            raise sqlite3.OperationalError("disk full")
+        provenance.write(conn, record)
+
+    monkeypatch.setattr("stammdaten.store.provenance.write", failing_write)
+    store.open_batch(started_by="marcos")
+    with pytest.raises(sqlite3.OperationalError):
+        store.upsert(SUPPLIER, make_record())
+
+    assert rows(store, "SELECT COUNT(*) FROM article_fields") == [(0,)]
+    assert rows(store, "SELECT COUNT(*) FROM provenance") == [(0,)]
+
+
+def test_provenance_writer_accepts_only_a_provenance_record(store):
+    with pytest.raises(TypeError):
+        provenance.write(store.conn, "upserted 10 fields for A-1001")
+    with pytest.raises(TypeError):
+        provenance.write(store.conn, {"field": "gtin"})
+
+
+def test_provenance_payload_is_stored_as_canonical_json(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    (new,) = rows(store, "SELECT new FROM provenance WHERE field = 'gtin'")[0]
+    assert new == json.dumps(json.loads(new), sort_keys=True, separators=(",", ":"))
+
+
+# --- atomicity holds whatever transaction mode the caller's connection uses
+
+CONNECTION_MODES = {
+    "default": {},
+    "isolation_level=None": {"isolation_level": None},
+    "autocommit=True": {"autocommit": True},
+    "autocommit=False": {"autocommit": False},
+}
+
+
+@pytest.mark.parametrize("mode", CONNECTION_MODES)
+def test_field_write_and_provenance_are_atomic_in_every_connection_mode(mode, monkeypatch):
+    store = Store(sqlite3.connect(":memory:", **CONNECTION_MODES[mode]))
+    calls = []
+
+    def failing_write(conn, record):
+        calls.append(record)
+        if len(calls) == 3:
+            raise sqlite3.OperationalError("disk full")
+        provenance.write(conn, record)
+
+    monkeypatch.setattr("stammdaten.store.provenance.write", failing_write)
+    store.open_batch(started_by="marcos")
+    with pytest.raises(sqlite3.OperationalError):
+        store.upsert(SUPPLIER, make_record())
+
+    assert len(calls) == 3
+    assert rows(store, "SELECT COUNT(*) FROM article_fields") == [(0,)]
+    assert rows(store, "SELECT COUNT(*) FROM provenance") == [(0,)]
+
+
+@pytest.mark.parametrize("mode", ["default", "isolation_level=None", "autocommit=True"])
+def test_successful_upsert_is_committed(mode, tmp_path):
+    path = tmp_path / "store.sqlite"
+    store = Store(sqlite3.connect(path, **CONNECTION_MODES[mode]))
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+
+    other = sqlite3.connect(path)
+    assert other.execute("SELECT COUNT(*) FROM article_fields").fetchone() == (len(FIELDS),)
+    assert other.execute("SELECT COUNT(*) FROM provenance").fetchone() == (len(FIELDS),)
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_blank_supplier_article_number_cannot_be_upserted(store, key):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.upsert(SUPPLIER, make_record(supplier_article_number=fv(key)))
+
+
+@pytest.mark.parametrize("supplier", ["", "   ", None])
+def test_blank_supplier_cannot_be_upserted(store, supplier):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.upsert(supplier, make_record())
