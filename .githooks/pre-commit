@@ -1,0 +1,3 @@
+#!/bin/sh
+# Data-file guard (D16). Enable with: git config core.hooksPath .githooks
+exec python "$(git rev-parse --show-toplevel)/scripts/check_data_files.py" --staged

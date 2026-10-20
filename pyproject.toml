@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stammdaten-pipeline"
+version = "0.1.0"
+description = "Supplier product data to validated Article Records and a JTL-Ameise import file."
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = ["pytest", "hypothesis"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stammdaten"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -157,6 +157,7 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
 - **The check:** `scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .csv .tsv .zip .xml .db .sqlite` outside `tests/fixtures/` and `eval/ground_truth/`.
   - `.json` and `.toml` are allowed.
   - `.xml` is blocked because a full catalogue can come as XML.
+  - *Amended 20.10.2026:* the ground-truth directory is `src/stammdaten/eval/ground_truth/`. D15 puts `eval` inside the one package, and the package uses a `src/` layout, so a root-level `eval/ground_truth/` would sit outside it.
 - **It runs in two places:**
   - as a pre-commit hook in `.githooks/`, enabled with `git config core.hooksPath .githooks` in the setup steps;
   - as a step in the CI job.
