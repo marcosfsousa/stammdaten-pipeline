@@ -11,7 +11,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from check_data_files import is_blocked  # noqa: E402
 
-BLOCKED = [".xlsx", ".xls", ".xlsm", ".csv", ".tsv", ".zip", ".xml", ".db", ".sqlite"]
+BLOCKED = [
+    ".xlsx", ".xls", ".xlsm", ".xlsb", ".ods", ".csv", ".tsv",
+    ".zip", ".gz", ".tar", ".7z", ".xml", ".db", ".sqlite",
+]
 
 
 @pytest.mark.parametrize("ext", BLOCKED)
@@ -21,6 +24,7 @@ def test_blocked_extension_outside_allowed_dirs(ext):
 
 @pytest.mark.parametrize("path", [
     "PRICES.XLSX",
+    "input/prices.csv.gz",
     "docs/Export.Csv",
     "tests\\data.csv",
     "tests/fixtures_old/x.csv",
