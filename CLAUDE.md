@@ -12,7 +12,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Current state
 
-The box started on 19.10.2026. Plan session 1, the Ameise spike, is done (D19, issue #1 closed): no real import, so the Exporter is built against `docs/ameise-format.md`, and a real import stays item 3 on the weeks 3–4 list. **Next: #2, repo skeleton** — on 19.10.2026 the only open issue with all blockers closed. The plan is filed as GitHub issues #1–#19 (`ready-for-agent`, except #5, which is `human`); work the issues whose blockers are all closed.
+The box started on 19.10.2026. Plan session 1, the Ameise spike, is done (D19, issue #1 closed): no real import, so the Exporter is built against `docs/ameise-format.md`, and a real import stays item 3 on the weeks 3–4 list. Plan session 2 is in progress: #2, the repo skeleton, is done (PR #20, 20.10.2026), with the data-file guard widened in PR #21 (D16 amendment). **Next: #3, Article Records with batch ID and provenance**, the rest of session 2. Closing #2 also unblocked #4 and #5, which belong to session 3. The plan is filed as GitHub issues #1–#19 (`ready-for-agent`, except #5, which is `human`); work the issues whose blockers are all closed.
 
 This machine has a JTL-Wawi 2.1.3 test instance (company database `eazybusiness`, synthetic data only). Its Windows services are set to start automatically (checked 19.10.2026): the two JTL.MessageBroker (EventBus) services, JTL-ServiceBridge, SQL Server (JTLWAWI) and its CEIP telemetry service. Set them to manual start.
 
