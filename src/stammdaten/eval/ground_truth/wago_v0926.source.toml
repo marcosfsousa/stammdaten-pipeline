@@ -1,0 +1,6 @@
+# The file wago_v0926.csv was checked against (#5, D16 "Drift").
+# Same file name and SHA-256 as the pin in scripts/fetch_v0926.py.
+file = "EURO-Preisliste-202620-V0926.xlsx"
+sha256 = "14804f6afea07136f7160ea2e90aa2ccb078674cce12f707800b93bfb3822caf"
+checked_by = ""   # who picked the rows and typed the values
+checked_on = ""   # DD.MM.YYYY
