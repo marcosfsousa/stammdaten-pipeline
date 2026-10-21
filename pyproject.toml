@@ -7,6 +7,7 @@ name = "stammdaten-pipeline"
 version = "0.1.0"
 description = "Supplier product data to validated Article Records and a JTL-Ameise import file."
 requires-python = ">=3.12"
+dependencies = ["openpyxl>=3.1,<4"]
 
 [project.optional-dependencies]
 dev = ["pytest", "hypothesis"]
