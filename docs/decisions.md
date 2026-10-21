@@ -237,7 +237,8 @@ The ground truth records fields "as the rules say they should come out" (D18), s
   - Alternative: the shortest decimal that reads back as the same float.
   - Reason: 3 decimals (1 g) is enough for shipping weights, and a fixed precision makes the ground truth unambiguous to type by hand.
   - A weight stored as text is parsed and rounded the same way (`"1"` → `1.000`); a text cell with no number in it counts as empty.
-  - Checked by the author in Excel on V0926, column P, before typing: 30,181 weights are numbers, the smallest above zero is 0.001, so no weight rounds to `0.000` (which Ameise would read as no weight, D19). 50 are text, each `1`, with no separator. The other cells, about 675, are empty.
+  - Checked by the author in Excel on V0926, column P, before typing: 30,181 weights are numbers, the smallest above zero is 0.001, so no weight rounds to `0.000` (which Ameise would read as no weight, D19). 50 are text: each converts to a number in Excel, none contains a point or a comma, and the smallest is 1, so that check is not a misread of a decimal point (German Excel reads `0.5` as 5). Text values seen while typing the ground truth include `1`, `150` and `375`. The other cells, about 675, are empty.
+  - *Corrected 21.10.2026:* the first version said the 50 text weights were each `1`. That came from looking at a few cells; two ground-truth rows then turned up text weights of 150 and 375. The sentence now rests on counts, not on cells seen by eye.
 
 ## Open: next session
 
