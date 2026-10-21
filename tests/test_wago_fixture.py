@@ -87,8 +87,14 @@ def _raw_weights() -> list[str]:
     return re.findall(r'<c r="P\d+" s="\d+"><v>([^<]*)</v></c>', xml)
 
 
+def _parts(path: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(path) as z:
+        return {name: z.read(name) for name in z.namelist()}
+
+
 def test_fixture_is_what_the_generator_builds(tmp_path):
-    assert build(tmp_path / "x.xlsx").read_bytes() == FIXTURE.read_bytes()
+    # Part names and contents, not zip bytes: those vary by host OS and zlib.
+    assert _parts(build(tmp_path / "x.xlsx")) == _parts(FIXTURE)
 
 
 def test_sheets_headers_and_order():

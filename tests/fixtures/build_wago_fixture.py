@@ -11,7 +11,9 @@ WAGO's quirks; see tests/fixtures/README.md.
 The workbook is written as raw SpreadsheetML rather than with openpyxl, which
 writes a float as repr() and so cannot reproduce how Excel stores weights:
 17 significant digits, mostly in E-notation (`4.0000000000000001E-3`).
-Fixed zip timestamps make the output byte-identical on every run.
+Fixed zip timestamps and a fixed creator OS keep rebuilds free of spurious
+diffs; the test compares the parts' contents, since compressed bytes can
+still differ between zlib versions.
 """
 
 import csv
@@ -251,8 +253,9 @@ def build(out: Path = OUT) -> Path:
     }
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name, xml in parts.items():
-            z.writestr(zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0)),
-                       xml.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 0  # otherwise the host OS: 0 Windows, 3 Unix
+            z.writestr(info, xml.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
     return out
 
 

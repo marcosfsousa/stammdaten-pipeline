@@ -4,7 +4,7 @@
 
 A hand-built workbook in the layout of WAGO's V0926 price list, for the reader tests (#6, D16). It tests the code against our model of WAGO; the eval on the full file tests that model against reality.
 
-Built by `build_wago_fixture.py`, which writes the SpreadsheetML directly. After changing the generator, run `python tests/fixtures/build_wago_fixture.py` and commit both files; a test fails if they disagree. Never rebuild or edit the fixture to match reader output.
+Built by `build_wago_fixture.py`, which writes the SpreadsheetML directly. After changing the generator, run `python tests/fixtures/build_wago_fixture.py` and commit both files; a test fails if their contents disagree. Never rebuild or edit the fixture to match reader output.
 
 **Real:** the sheet names, headers (including the misspelt "Bezeichung"), column order and cell types of V0926, and the identifiers: `Artikelnummer` and `GTIN /EAN Nummer` for each row are read from A's ground truth (`src/stammdaten/eval/ground_truth/wago_v0926.csv`), one row per ground-truth row, in the same order.
 
