@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from stammdaten import provenance
-from stammdaten.provenance import ProvenanceRecord
+from stammdaten.provenance import ProvenanceRecord, StageEvent
 from stammdaten.record import FIELDS, FieldKind, FieldValue, Source
 from stammdaten.store import Store
 
@@ -301,3 +301,57 @@ def test_blank_supplier_cannot_be_upserted(store, supplier):
     store.open_batch(started_by="marcos")
     with pytest.raises(ValueError):
         store.upsert(supplier, make_record())
+
+
+# --- stage events: provenance for a stage as a whole, e.g. a file read (D21)
+
+READ_PAYLOAD = {"file": "prices.xlsx", "sha256": "ab" * 32, "sheet": "Sheet1", "rows": 3}
+
+
+def test_stage_event_is_tagged_with_the_open_batch(store):
+    store.open_batch(started_by="marcos")
+    store.log_stage("read", READ_PAYLOAD)
+
+    assert store.stage_events() == [
+        StageEvent(batch_id="batch-1", ts="2026-10-20T17:00:02+00:00", stage="read",
+                   payload=READ_PAYLOAD),
+    ]
+
+
+def test_stage_event_outside_an_open_batch_is_refused(store):
+    with pytest.raises(RuntimeError):
+        store.log_stage("read", READ_PAYLOAD)
+    assert rows(store, "SELECT COUNT(*) FROM stage_events") == [(0,)]
+
+
+@pytest.mark.parametrize("stage", ["", "   ", None])
+def test_stage_event_needs_a_stage_name(store, stage):
+    store.open_batch(started_by="marcos")
+    with pytest.raises(ValueError):
+        store.log_stage(stage, READ_PAYLOAD)
+
+
+def test_stage_event_writer_accepts_only_a_stage_event(store):
+    with pytest.raises(TypeError):
+        provenance.write_stage_event(store.conn, "read 3 rows from prices.xlsx")
+    with pytest.raises(TypeError):
+        provenance.write_stage_event(store.conn, READ_PAYLOAD)
+
+
+def test_stage_event_payload_is_stored_as_canonical_json(store):
+    store.open_batch(started_by="marcos")
+    store.log_stage("read", READ_PAYLOAD)
+
+    (payload,) = rows(store, "SELECT payload FROM stage_events")[0]
+    assert payload == json.dumps(READ_PAYLOAD, sort_keys=True, separators=(",", ":"))
+
+
+@pytest.mark.parametrize("mode", ["default", "isolation_level=None", "autocommit=True"])
+def test_stage_event_is_committed(mode, tmp_path):
+    path = tmp_path / "store.sqlite"
+    store = Store(sqlite3.connect(path, **CONNECTION_MODES[mode]))
+    store.open_batch(started_by="marcos")
+    store.log_stage("read", READ_PAYLOAD)
+
+    other = sqlite3.connect(path)
+    assert other.execute("SELECT COUNT(*) FROM stage_events").fetchone() == (1,)
