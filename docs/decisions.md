@@ -224,6 +224,21 @@ Reason: D4 sets the hard stop, and the fallback is what D4 prescribes. A real im
 - Finding for hard rule 3: Ameise converts an empty `Artikelgewicht` to 0, with a warning only. A missing weight can't reach Wawi as an empty cell. How the Exporter handles it is decided in session 5.
 - Finding for the Exporter: Ameise's default encoding is `windows-1252`. The import template has to be switched to UTF-8, or the Exporter writes windows-1252.
 
+## 21.10.2026: Plan session 3
+
+**D20. Normalisation rules for Supplier A (WAGO), set before the ground truth is typed (#5).**
+The ground truth records fields "as the rules say they should come out" (D18), so the rules come first; the WAGO reader and Supplier Mapping (#7, #8) implement these, not the other way round.
+- **Manufacturer part number:** the Artikelnummer, verbatim. The file has no separate column, and WAGO is both Supplier and Manufacturer. Kind: derived by a rule.
+  - Alternative: leave it empty and flagged (hard rule 3).
+  - Reason: for a manufacturer's own price list the article number *is* the manufacturer part number; leaving it empty would send every row to Value Review for a value the source does state.
+- **Manufacturer:** `WAGO GmbH`, a constant from the Supplier Mapping, since no column carries it. Kind: coded from a lookup. Ameise only assigns manufacturers that already exist in Wawi, so this exact name has to exist there before an import (`docs/ameise-format.md`).
+- **Unit:** `Mengeneinheit`, verbatim.
+- **Weight:** `Artikelgewicht in kg`, rounded half up to 3 decimal places and written with exactly 3 (`4.0000000000000001E-3` → `0.004`). Weight unit `kg`, derived by a rule from the column header. An empty cell stays empty (hard rule 3).
+  - Alternative: the shortest decimal that reads back as the same float.
+  - Reason: 3 decimals (1 g) is enough for shipping weights, and a fixed precision makes the ground truth unambiguous to type by hand.
+  - A weight stored as text is parsed and rounded the same way (`"1"` → `1.000`); a text cell with no number in it counts as empty.
+  - Checked by the author in Excel on V0926, column P, before typing: 30,181 weights are numbers, the smallest above zero is 0.001, so no weight rounds to `0.000` (which Ameise would read as no weight, D19). 50 are text, each `1`, with no separator. The other cells, about 675, are empty.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
