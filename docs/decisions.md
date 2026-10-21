@@ -249,6 +249,9 @@ The ground truth records fields "as the rules say they should come out" (D18), s
 - **Reader provenance is a stage event, not a field write.** The `provenance` table holds one record per field write on one article, and the reader runs before the Supplier Mapping says which column is the article number. A new `stage_events` table (batch ID, time, stage, JSON payload) records per read: file name, SHA-256, sheet, headers and rows read — the spec's "input files with hash" and "rows read".
   - Alternative: reuse `provenance` with placeholder article number and field.
   - Reason: placeholders blur what a provenance row means; stage events also fit the later per-run counts (rejected, inserted, updated).
+- **Known limits** *(added 21.10.2026 from the PR #27 review)*:
+  - *A formula with no cached result reads as empty.* The reader takes cached values (`data_only`), so a formula cell saved without its result, as some non-Excel tools do, is indistinguishable from an empty cell and stays missing without a flag. Excel always stores the result, and V0926 has no formulas. Detecting it would mean a second pass over every file; revisit if a Supplier's file carries formulas.
+  - *One bad cell refuses the whole file.* A value under no header, or a cell type other than text, number or error (a date, a boolean), stops the read with the cell's location. That keeps a converted value from passing as verbatim, but a price list with a date column such as "gültig ab" could not be read at all, which sits uneasily with hard rule 4. Decided when generator B (#13) shows what B's file holds.
 
 ## Open: next session
 
