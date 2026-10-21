@@ -62,3 +62,39 @@ def read_all(conn: sqlite3.Connection) -> list[ProvenanceRecord]:
         ProvenanceRecord(*row[:6], old=from_json(row[6]), new=from_json(row[7]))
         for row in cursor
     ]
+
+
+STAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS stage_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL REFERENCES batches(batch_id),
+    ts TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    payload TEXT NOT NULL
+)
+"""
+
+
+@dataclass(frozen=True)
+class StageEvent:
+    """What a stage did as a whole, e.g. one file read with its hash and row
+    count (D21). Field writes on an article are ProvenanceRecords instead."""
+
+    batch_id: str
+    ts: str
+    stage: str
+    payload: dict
+
+
+def write_stage_event(conn: sqlite3.Connection, event: StageEvent) -> None:
+    if not isinstance(event, StageEvent):
+        raise TypeError(f"expected StageEvent, not {type(event).__name__}")
+    conn.execute(
+        "INSERT INTO stage_events (batch_id, ts, stage, payload) VALUES (?, ?, ?, ?)",
+        (event.batch_id, event.ts, event.stage, to_json(event.payload)),
+    )
+
+
+def read_stage_events(conn: sqlite3.Connection) -> list[StageEvent]:
+    cursor = conn.execute("SELECT batch_id, ts, stage, payload FROM stage_events ORDER BY id")
+    return [StageEvent(*row[:3], payload=from_json(row[3])) for row in cursor]

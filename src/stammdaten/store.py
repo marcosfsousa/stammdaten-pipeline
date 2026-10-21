@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from stammdaten import provenance
-from stammdaten.provenance import ProvenanceRecord
+from stammdaten.provenance import ProvenanceRecord, StageEvent
 from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, Source
 
 SCHEMA = """
@@ -58,7 +58,7 @@ class Store:
         self._clock = clock
         self._new_batch_id = new_batch_id
         self._batch_id = None
-        conn.executescript(SCHEMA + provenance.SCHEMA)
+        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA)
 
     @classmethod
     def open(cls, path, **kwargs):
@@ -124,6 +124,16 @@ class Store:
                     new=new,
                 ))
 
+    def log_stage(self, stage: str, payload: dict) -> None:
+        if self._batch_id is None:
+            raise RuntimeError("stage event outside an open batch")
+        if not isinstance(stage, str) or not stage.strip():
+            raise ValueError("a stage event needs a stage name")
+        with self._atomic():
+            provenance.write_stage_event(self.conn, StageEvent(
+                batch_id=self._batch_id, ts=self._clock(), stage=stage, payload=payload,
+            ))
+
     @contextmanager
     def _atomic(self):
         """Field writes and their provenance commit or roll back together, whatever
@@ -176,3 +186,6 @@ class Store:
 
     def provenance(self) -> list[ProvenanceRecord]:
         return provenance.read_all(self.conn)
+
+    def stage_events(self) -> list[StageEvent]:
+        return provenance.read_stage_events(self.conn)
