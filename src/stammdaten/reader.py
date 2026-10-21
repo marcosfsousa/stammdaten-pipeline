@@ -1,0 +1,80 @@
+"""XLSX reader (D21): the first worksheet becomes raw rows of verbatim cells,
+each with its source location. The read is logged as a stage event (rule 6)."""
+
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import openpyxl
+from openpyxl.utils import get_column_letter
+
+from stammdaten.record import Source
+from stammdaten.store import Store
+
+# openpyxl data types passed on: text, number, error. Anything else (a date,
+# a boolean) would already be a converted value, so it is refused, not passed on.
+CELL_TYPES = {"s", "n", "e"}
+
+
+@dataclass(frozen=True)
+class RawCell:
+    value: str | int | float
+    cell_type: str
+    source: Source
+
+
+@dataclass(frozen=True)
+class RawRow:
+    file: str
+    sheet: str
+    row: int
+    cells: dict[str, RawCell]
+
+
+def read_xlsx(path: Path, store: Store) -> list[RawRow]:
+    path = Path(path)
+    sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        rows = ws.iter_rows()
+        headers = _headers(next(rows, ()))
+        raw = []
+        for row_number, row in enumerate(rows, start=2):
+            cells = {}
+            for index, cell in enumerate(row):
+                if cell.value is None:
+                    continue
+                column = get_column_letter(index + 1)
+                if index >= len(headers) or headers[index] is None:
+                    raise ValueError(f"{path.name} {ws.title}!{column}{row_number}: value under no header")
+                if cell.data_type not in CELL_TYPES:
+                    raise TypeError(f"{path.name} {ws.title}!{column}{row_number}: "
+                                    f"unsupported cell type {cell.data_type!r}")
+                cells[headers[index]] = RawCell(
+                    cell.value, cell.data_type, Source(path.name, ws.title, column, row_number),
+                )
+            if cells:
+                raw.append(RawRow(path.name, ws.title, row_number, cells))
+        sheet = ws.title
+    finally:
+        wb.close()
+
+    store.log_stage("read", {
+        "file": path.name,
+        "sha256": sha256,
+        "sheet": sheet,
+        "headers": [h for h in headers if h is not None],
+        "rows": len(raw),
+    })
+    return raw
+
+
+def _headers(row) -> list[str | None]:
+    headers = [None if c.value is None else str(c.value) for c in row]
+    named = [h for h in headers if h is not None]
+    if not named:
+        raise ValueError("no header row")
+    if len(named) != len(set(named)):
+        raise ValueError(f"duplicate headers: {sorted({h for h in named if named.count(h) > 1})}")
+    return headers
