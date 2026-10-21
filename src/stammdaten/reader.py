@@ -37,14 +37,17 @@ def read_xlsx(path: Path, store: Store) -> list[RawRow]:
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         ws = wb.worksheets[0]
+        # Read-only mode stops at the stored <dimension>, which some exporters
+        # write too small; without this, rows past it vanish without an error.
+        ws.reset_dimensions()
         rows = ws.iter_rows()
         headers = _headers(next(rows, ()))
         raw = []
         for row_number, row in enumerate(rows, start=2):
             cells = {}
             for index, cell in enumerate(row):
-                if cell.value is None:
-                    continue
+                if cell.value is None or cell.value == "":
+                    continue  # empty text is missing like an empty cell (rule 3)
                 column = get_column_letter(index + 1)
                 if index >= len(headers) or headers[index] is None:
                     raise ValueError(f"{path.name} {ws.title}!{column}{row_number}: value under no header")
@@ -71,7 +74,7 @@ def read_xlsx(path: Path, store: Store) -> list[RawRow]:
 
 
 def _headers(row) -> list[str | None]:
-    headers = [None if c.value is None else str(c.value) for c in row]
+    headers = [None if c.value is None or c.value == "" else str(c.value) for c in row]
     named = [h for h in headers if h is not None]
     if not named:
         raise ValueError("no header row")

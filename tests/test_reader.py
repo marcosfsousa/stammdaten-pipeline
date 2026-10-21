@@ -226,3 +226,54 @@ def test_a_refused_read_logs_nothing(tmp_path, store):
     with pytest.raises(ValueError):
         read_xlsx(path, store)
     assert store.stage_events() == []
+
+
+def patched(path, old, new):
+    """Rewrite the first sheet's XML, for files openpyxl itself wouldn't write."""
+    import re
+    import zipfile
+
+    out = path.with_name("patched-" + path.name)
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(out, "w") as zo:
+        for item in zi.infolist():
+            data = zi.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                data, n = re.subn(old.encode(), new.encode(), data)
+                assert n == 1, f"patch {old!r} matched {n} times"
+            zo.writestr(item, data)
+    return out
+
+
+@pytest.mark.parametrize("dimension", ["A1", "A1:A2"])
+def test_rows_past_a_wrong_sheet_dimension_are_read(tmp_path, store, dimension):
+    # Some exporters write a dimension smaller than the data; it is not trusted.
+    path = patched(workbook(tmp_path, [["Artikelnummer"], ["A-1"], ["A-2"], ["A-3"]]),
+                   r'<dimension ref="[^"]*"', f'<dimension ref="{dimension}"')
+    assert [r.cells["Artikelnummer"].value for r in read_xlsx(path, store)] == ["A-1", "A-2", "A-3"]
+    assert store.stage_events()[0].payload["rows"] == 3
+
+
+def test_a_value_past_a_wrong_sheet_dimension_is_still_refused(tmp_path, store):
+    path = patched(workbook(tmp_path, [["Artikelnummer"], ["A-1", "stray"]]),
+                   r'<dimension ref="[^"]*"', '<dimension ref="A1:A2"')
+    with pytest.raises(ValueError, match="B2"):
+        read_xlsx(path, store)
+
+
+def test_empty_text_is_absent_like_an_empty_cell(tmp_path, store):
+    path = patched(workbook(tmp_path, [["Artikelnummer", "Hinweis"], ["A-1", "EMPTY"]]),
+                   r"<t>EMPTY</t>", "<t></t>")
+    (row,) = read_xlsx(path, store)
+    assert "Hinweis" not in row.cells
+
+
+def test_whitespace_text_stays_verbatim(tmp_path, store):
+    (row,) = read_xlsx(workbook(tmp_path, [["Artikelnummer", "Hinweis"], ["A-1", " "]]), store)
+    assert row.cells["Hinweis"].value == " "
+
+
+def test_empty_text_header_is_no_header(tmp_path, store):
+    path = patched(workbook(tmp_path, [["Artikelnummer", "EMPTY"], ["A-1", "x"]]),
+                   r"<t>EMPTY</t>", "<t></t>")
+    with pytest.raises(ValueError, match="B2"):
+        read_xlsx(path, store)
