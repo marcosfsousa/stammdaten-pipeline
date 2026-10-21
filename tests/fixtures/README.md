@@ -16,4 +16,4 @@ Built by `build_wago_fixture.py`, which writes the SpreadsheetML directly. After
 - The D20 rounding trap: `4.4999999999999997E-3` reads as 0.0045 and must round to `0.005`.
 - `Währung` is `EUR` and `Mengeneinheit` is `Stck`, the only values V0926 has.
 
-Names, prices, packaging units and the other columns are invented. No name, price or weight is copied from V0926; a test checks this when V0926 is in `input/`, and also checks the layout against it.
+Names, prices, packaging units and the other columns are invented. Apart from the identifiers and the `Währung`, `Mengeneinheit` and `Preiseinheit` values above, no cell equals V0926's cell for the same article; a test checks every column when V0926 is in `input/`, and also checks the layout against it.

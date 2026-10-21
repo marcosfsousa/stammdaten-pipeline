@@ -153,11 +153,13 @@ def test_layout_matches_v0926():
 
 
 @needs_v0926
-def test_no_name_price_or_weight_copied_from_v0926():
+def test_no_value_but_identifiers_copied_from_v0926():
     real = {r["Artikelnummer"]: r for r in _records(V0926)}
-    synthetic = ["Bezeichung deutsch", "Bezeichnung englisch",
-                 "Bezeichnung französisch", "Listenpreis pro Preiseinheit",
-                 "Artikelgewicht in kg"]
+    # Identifiers are real by design; these three hold the only values V0926
+    # has (Währung, Mengeneinheit) or one of its two (Preiseinheit).
+    shared = {"Artikelnummer", "GTIN /EAN Nummer", "Währung", "Mengeneinheit",
+              "Preiseinheit"}
+    synthetic = [h for h in HEADERS if h not in shared]
     copied = [(r["Artikelnummer"], col) for r in _records(FIXTURE) for col in synthetic
               if r[col] is not None and r[col] == real[r["Artikelnummer"]][col]]
     assert copied == []
