@@ -242,6 +242,14 @@ The ground truth records fields "as the rules say they should come out" (D18), s
   - Checked by the author in Excel on V0926, column P, before typing: 30,181 weights are numbers, the smallest above zero is 0.001, so no non-zero weight rounds to `0.000` (which Ameise would read as no weight, D19). 50 are text: each converts to a number in Excel, none contains a point or a comma, and the smallest is 1, so that check is not a misread of a decimal point (German Excel reads `0.5` as 5). Text values seen while typing the ground truth include `1`, `150` and `375`. The other cells, about 675, are empty.
   - *Corrected 21.10.2026:* the first version said the 50 text weights were each `1`. That came from looking at a few cells; two ground-truth rows then turned up text weights of 150 and 375. The sentence now rests on counts, not on cells seen by eye.
 
+**D21. The reader (#7): one generic XLSX reader, stage-level provenance.**
+- **`read_xlsx`, not a WAGO reader.** Nothing in reading a sheet is WAGO-specific, so Supplier B's Excel file reuses it. It reads the first worksheet and records its name rather than requiring `0926`, since the next price list will carry another. Row 1 is the header.
+- **Verbatim cells.** Text as its text, a number as the number openpyxl reads (a float, or an int when the stored text has no point or exponent), an error cell as its code with its cell type, so `#N/A` can't pass for text. An empty cell is absent from the row. Normalisation handles int and float alike (D20).
+- **Source location:** file name, sheet, column letter, row number. The letter, not the header: it names exactly one cell even if a header repeats or is renamed; the header is the cell's key in the raw row.
+- **Reader provenance is a stage event, not a field write.** The `provenance` table holds one record per field write on one article, and the reader runs before the Supplier Mapping says which column is the article number. A new `stage_events` table (batch ID, time, stage, JSON payload) records per read: file name, SHA-256, sheet, headers and rows read — the spec's "input files with hash" and "rows read".
+  - Alternative: reuse `provenance` with placeholder article number and field.
+  - Reason: placeholders blur what a provenance row means; stage events also fit the later per-run counts (rejected, inserted, updated).
+
 ## Open: next session
 
 Next work: see open GitHub issues.
