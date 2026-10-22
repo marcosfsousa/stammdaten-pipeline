@@ -1,0 +1,49 @@
+# Supplier Mapping for Supplier A, WAGO price list V0926 (#8, D20).
+# Hand-coded, so it is the baseline mapping. It becomes a confirmed Supplier
+# Mapping only once the human who reviewed it fills in confirmed_by and
+# confirmed_on (YYYY-MM-DD); the code that wrote it never does (rule 7).
+
+supplier = "WAGO"
+confirmed_by = "Marcos"
+confirmed_on = "2026-10-22"
+
+# V0926's header row, in order, misspelt "Bezeichung deutsch" included.
+headers = [
+    "Artikelnummer",
+    "Bezeichung deutsch",
+    "Bezeichnung englisch",
+    "Bezeichnung französisch",
+    "GTIN /EAN Nummer",
+    "Listenpreis pro Preiseinheit",
+    "Preiseinheit",
+    "Währung",
+    "Verpackungseinheit (VPE)",
+    "Unterverpackungseinheit (UVPE)",
+    "Mengeneinheit",
+    "Ursprungsland",
+    "Zolltarifnummer / Warennummer",
+    "Produktgruppe",
+    "Serie / Rabattgruppe",
+    "Artikelgewicht in kg",
+    "Kupfergewicht pro Artikel in kg",
+    "Zuschlagsart",
+    "Zuschlagsschalter",
+    "Materialbasis",
+    "Hinweis zum Artikel",
+]
+
+[fields]
+supplier_article_number = { column = "Artikelnummer" }
+# D20: for a manufacturer's own list the article number is the part number.
+manufacturer_part_number = { same_as = "supplier_article_number" }
+gtin = { column = "GTIN /EAN Nummer" }
+# D20: no column carries the Manufacturer; it must exist in Wawi under this name.
+manufacturer = { constant = "WAGO GmbH", kind = "lookup" }
+name = { column = "Bezeichung deutsch" }
+# A list price, not a net purchase price: D20 amendment of 22.10.2026.
+net_purchase_price = { column = "Listenpreis pro Preiseinheit", per = "Preiseinheit" }
+currency = { column = "Währung" }
+unit = { column = "Mengeneinheit" }
+weight = { column = "Artikelgewicht in kg" }
+# D20: derived from the column header.
+weight_unit = { constant = "kg", kind = "rule" }
