@@ -269,6 +269,7 @@ Hard rule 4 says an error in an import-critical field blocks the row; this says 
   - *Amended 22.10.2026:* a price whose Preiseinheit is missing is rejected as well (`price.per_missing`). Reading it as per 1 would be a guess about the unit.
 - **Not import-critical, so missing stays empty and flagged (hard rule 3):** GTIN, manufacturer part number, price, currency, unit, weight. A missing value has confidence 0.
 - **An error cell counts as missing**, never as text, in every field.
+  - *Amended 22.10.2026 (PR #30 review):* so does a text cell holding only whitespace, in every field. The first version rejected it in a GTIN (`identifier.blank`) or a price (`price.unreadable`) but treated it as missing in the name and the other text fields, so a Supplier writing `" "` for "no EAN" would have lost every such row for a field that is not import-critical. A blank supplier article number or name still rejects the row, as missing.
 - **An identifier in a number cell is rejected** (`identifier.number_cell`), whatever its digits. Turning a number back into text is a conversion, not a copy (hard rule 1), and can't tell a lost leading zero. Restoring a GTIN's leading zeros is #17's job, with Value Review (D11).
   - Alternative: write the number's digits as text.
   - Reason: JUNG stores its EANs as numbers (`docs/sources.md`), so this is real; deciding the repair belongs with the review step that has to confirm it.
