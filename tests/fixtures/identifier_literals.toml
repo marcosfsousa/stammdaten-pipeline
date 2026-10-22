@@ -1,0 +1,97 @@
+# Real Kaiser and JUNG identifiers for the validator tests (#9, D16 "Committed data").
+# Typed by hand from the files as opened in Excel; no value comes from the agent
+# or from code reading the files (global rule 1, as for A's ground truth, D18).
+# Only these single values are committed: no price, no name, no other column.
+#
+# One [[literal]] block per value, 6 to 8 in all. Leave unused blocks out.
+#   supplier   "JUNG" or "Kaiser"
+#   file       the file name exactly as downloaded (the XLSX, not the ZIP)
+#   version    the version or date in the file name, e.g. "07-2026"
+#   sha256     the file's SHA-256 (PowerShell: Get-FileHash <path>)
+#   field      "part_number" or "gtin"
+#   value      the formula-bar text, character for character, in quotes
+#   stored_as  "text" or "number": number if Excel right-aligns it with no green triangle
+#   cell       the cell it came from, e.g. "A1234"
+
+checked_by = "Marcos"
+checked_on = "2026-10-22"   # YYYY-MM-DD, e.g. "2026-10-22"
+
+[[literal]]
+supplier = "JUNG"
+file = "BMEcat_07-2026_mit-Dati.xlsx"
+version = "07-2026"
+sha256 = "481982A4611FC9ECD3720340981F4B2A5B303CBB0B20FA248803DBD52DB18D68"
+field = "gtin"
+value = "4011377094352"
+stored_as = "number"
+cell = "C13"
+
+[[literal]]
+supplier = "Kaiser"
+file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
+version = "2026-07-01"
+sha256 = "719CAD9AE3E9B8407C3721AE35215BDA99CE774BFB728AC6A647FE422794CF59"
+field = "part_number"
+value = "1000.1/2NPT"
+stored_as = "text"
+cell = "A41"
+
+[[literal]]
+supplier = "JUNG"
+file = "BMEcat_07-2026_mit-Dati.xlsx"
+version = "07-2026"
+sha256 = "481982A4611FC9ECD3720340981F4B2A5B303CBB0B20FA248803DBD52DB18D68"
+field = "part_number"
+value = "11120-20"
+stored_as = "text"
+cell = "A26"
+
+[[literal]]
+supplier = "JUNG"
+file = "BMEcat_07-2026_mit-Dati.xlsx"
+version = "07-2026"
+sha256 = "481982A4611FC9ECD3720340981F4B2A5B303CBB0B20FA248803DBD52DB18D68"
+field = "part_number"
+value = "134.28"
+stored_as = "text"
+cell = "A55"
+
+[[literal]]
+supplier = "Kaiser"
+file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
+version = "2026-07-01"
+sha256 = "719CAD9AE3E9B8407C3721AE35215BDA99CE774BFB728AC6A647FE422794CF59"
+field = "part_number"
+value = "1300.32.220.080"
+stored_as = "text"
+cell = "A1873"
+
+[[literal]]
+supplier = "JUNG"
+file = "BMEcat_07-2026_mit-Dati.xlsx"
+version = "07-2026"
+sha256 = "481982A4611FC9ECD3720340981F4B2A5B303CBB0B20FA248803DBD52DB18D68"
+field = "part_number"
+value = "071C"
+stored_as = "text"
+cell = "A10"
+
+[[literal]]
+supplier = "Kaiser"
+file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
+version = "2026-07-01"
+sha256 = "719CAD9AE3E9B8407C3721AE35215BDA99CE774BFB728AC6A647FE422794CF59"
+field = "part_number"
+value = "B 148.00.03"
+stored_as = "text"
+cell = "A4519"
+
+[[literal]]
+supplier = "Kaiser"
+file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
+version = "2026-07-01"
+sha256 = "719CAD9AE3E9B8407C3721AE35215BDA99CE774BFB728AC6A647FE422794CF59"
+field = "gtin"
+value = "7611614130521"
+stored_as = "text"
+cell = "M1900"

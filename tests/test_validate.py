@@ -1,0 +1,102 @@
+import tomllib
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from stammdaten.validate import check_gtin, check_identifier, gtin_check_digit
+
+LITERALS = tomllib.loads(
+    (Path(__file__).parent / "fixtures" / "identifier_literals.toml").read_text(encoding="utf-8")
+)["literal"]
+CELL_TYPE = {"text": "s", "number": "n"}
+
+
+def literal_id(lit):
+    return f"{lit['supplier']}-{lit['field']}-{lit['cell']}"
+
+
+# --- GTIN check digit
+
+
+@pytest.mark.parametrize("body, digit", [
+    ("400638133393", 1),  # GS1 example GTIN-13 4006381333931
+    ("9638507", 4),  # GTIN-8 96385074
+    ("03600029145", 2),  # GTIN-12 036000291452
+    ("0001234560001", 2),  # GTIN-14 00012345600012
+    ("200000000001", 5),  # synthetic, restricted-circulation prefix 2
+    ("000000000000", 0),
+])
+def test_check_digit(body, digit):
+    assert gtin_check_digit(body) == digit
+
+
+@given(st.text(alphabet="0123456789", min_size=1, max_size=13), st.integers(0, 13))
+def test_leading_zeros_never_change_the_check_digit(body, zeros):
+    # D11's premise: the check digit can't confirm a restored leading zero.
+    assert gtin_check_digit("0" * zeros + body) == gtin_check_digit(body)
+
+
+# --- GTIN validation: returns the failing rule, or None
+
+
+@pytest.mark.parametrize("value, cell_type, rule", [
+    ("4006381333931", "s", None),
+    ("96385074", "s", None),
+    ("036000291452", "s", None),
+    ("00012345600012", "s", None),
+    ("2000000000015", "s", None),
+    ("2000000000016", "s", "gtin.check_digit"),
+    ("4006381333932", "s", "gtin.check_digit"),
+    ("12345678901", "s", "gtin.length"),  # 11 digits
+    ("400638133393100", "s", "gtin.length"),  # 15 digits
+    ("4.00638E+12", "s", "gtin.not_digits"),  # scientific notation as text
+    ("4006381333931 ", "s", "gtin.not_digits"),  # verbatim: whitespace is not stripped
+    ("4006-381333931", "s", "gtin.not_digits"),
+    ("４００６３８１３３３９３１", "s", "gtin.not_digits"),  # full-width digits
+    (4006381333931, "n", "identifier.number_cell"),  # D22: no conversion to text
+    (4.006381333931e12, "n", "identifier.number_cell"),
+])
+def test_check_gtin(value, cell_type, rule):
+    assert check_gtin(value, cell_type) == rule
+
+
+@pytest.mark.parametrize("lit", [l for l in LITERALS if l["field"] == "gtin"], ids=literal_id)
+def test_real_gtins(lit):
+    value = lit["value"] if lit["stored_as"] == "text" else int(lit["value"])
+    expected = None if lit["stored_as"] == "text" else "identifier.number_cell"
+    assert check_gtin(value, CELL_TYPE[lit["stored_as"]]) == expected
+    # Stored as a number or not, the real digits carry a correct check digit.
+    assert gtin_check_digit(lit["value"][:-1]) == int(lit["value"][-1])
+
+
+# --- part numbers and supplier article numbers: verbatim, separators untouched (D11)
+
+
+@pytest.mark.parametrize("value, cell_type, rule", [
+    ("2000-115", "s", None),
+    ("2000-2258/099-000", "s", None),
+    ("A 1.2/3-4", "s", None),
+    (" 12-3", "s", None),  # verbatim: whitespace is the source's, not ours to strip
+    ("   ", "s", "identifier.blank"),
+    ("\t", "s", "identifier.blank"),
+    (10100, "n", "identifier.number_cell"),
+    (134.28, "n", "identifier.number_cell"),
+])
+def test_check_identifier(value, cell_type, rule):
+    assert check_identifier(value, cell_type) == rule
+
+
+@pytest.mark.parametrize("lit", [l for l in LITERALS if l["field"] == "part_number"], ids=literal_id)
+def test_real_part_numbers(lit):
+    assert lit["stored_as"] == "text"
+    assert check_identifier(lit["value"], "s") is None
+
+
+def test_literals_are_the_committed_set():
+    # D16: 6-8 literals, each with its source file and version.
+    assert 6 <= len(LITERALS) <= 8
+    assert {l["field"] for l in LITERALS} == {"part_number", "gtin"}
+    for lit in LITERALS:
+        assert lit["file"] and lit["version"] and len(lit["sha256"]) == 64

@@ -257,6 +257,28 @@ The ground truth records fields "as the rules say they should come out" (D18), s
   - *A formula with no cached result reads as empty.* The reader takes cached values (`data_only`), so a formula cell saved without its result, as some non-Excel tools do, is indistinguishable from an empty cell and stays missing without a flag. Excel always stores the result, and V0926 has no formulas. Detecting it would mean a second pass over every file; revisit if a Supplier's file carries formulas.
   - *One bad cell refuses the whole file.* A value under no header, or a cell type other than text, number or error (a date, a boolean), stops the read with the cell's location. That keeps a converted value from passing as verbatim, but a price list with a date column such as "gültig ab" could not be read at all, which sits uneasily with hard rule 4. Decided when generator B (#13) shows what B's file holds.
 
+## 22.10.2026: Plan session 4
+
+**D22. Rejection and missing values in normalisation (#9).**
+Hard rule 4 says an error in an import-critical field blocks the row; this says which fields those are, and what counts as an error. Every Rejection is logged as a stage event with the file, row, field and failing rule, one per failing field, and the run goes on with the next row.
+- **Import-critical, so the row is rejected:**
+  - the supplier article number is missing or invalid: it is the store key and Ameise's `Artikelnummer (Lieferant)`;
+  - the manufacturer part number or GTIN is present but invalid; a GTIN is invalid unless it is text of 8, 12, 13 or 14 digits with a correct check digit;
+  - the name is missing: Ameise does not import a row without `Artikelname` (`docs/ameise-format.md`). An error cell such as `#N/A` counts as missing. In V0926 this rejects the 7 rows with an empty `Bezeichung deutsch`, none of them in A's ground truth; V0926's 180 `#N/A` cells are in the English and French names, which A's mapping does not use (counted in the workbook's XML, 22.10.2026);
+  - the price or its Preiseinheit is present but can't be read as a number, or the Preiseinheit is not a whole number above zero.
+  - *Amended 22.10.2026:* a price whose Preiseinheit is missing is rejected as well (`price.per_missing`). Reading it as per 1 would be a guess about the unit.
+- **Not import-critical, so missing stays empty and flagged (hard rule 3):** GTIN, manufacturer part number, price, currency, unit, weight. A missing value has confidence 0.
+- **An error cell counts as missing**, never as text, in every field.
+  - *Amended 22.10.2026 (PR #30 review):* so does a text cell holding only whitespace, in every field. The first version rejected it in a GTIN (`identifier.blank`) or a price (`price.unreadable`) but treated it as missing in the name and the other text fields, so a Supplier writing `" "` for "no EAN" would have lost every such row for a field that is not import-critical. A blank supplier article number or name still rejects the row, as missing.
+- **An identifier in a number cell is rejected** (`identifier.number_cell`), whatever its digits. Turning a number back into text is a conversion, not a copy (hard rule 1), and can't tell a lost leading zero. Restoring a GTIN's leading zeros is #17's job, with Value Review (D11).
+  - Alternative: write the number's digits as text.
+  - Reason: JUNG stores its EANs as numbers (`docs/sources.md`), so this is real; deciding the repair belongs with the review step that has to confirm it.
+- **The price is divided by its Preiseinheit and kept exact.** A division that doesn't end in a finite decimal rejects the row (`price.inexact`); there is no rounding rule. V0926's Preiseinheit is 1 or 100, so A is never affected.
+  - Alternative: round to a fixed number of decimals.
+  - Reason: Ameise's decimal precision for `Netto-EK` is not known, and a rounding rule set now would be a guess. Generator B (#13) shows whether one is needed.
+- **The same supplier article number twice in one file rejects every occurrence** (`identifier.duplicate`). Otherwise the later row would silently overwrite the earlier one in the same batch, and the code would be choosing which one is right.
+- **Test literals (D16):** 8 real Kaiser and JUNG identifiers in `tests/fixtures/identifier_literals.toml`: 6 part numbers and 2 GTINs, each with its source file, version, SHA-256, cell and stored cell type. They were typed by the author in Excel and checked against the cells in each workbook's XML, a different mechanism from both Excel and the reader (global rule 1).
+
 ## Open: next session
 
 Next work: see open GitHub issues.

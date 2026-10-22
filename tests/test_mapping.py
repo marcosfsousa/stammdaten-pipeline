@@ -17,7 +17,7 @@ from stammdaten.mapping import (
     store_confirmed_file,
 )
 from stammdaten.provenance import StageEvent
-from stammdaten.record import FIELDS, FieldKind
+from stammdaten.record import FIELDS, IDENTIFIER_FIELDS, FieldKind
 from stammdaten.store import Store
 
 from test_store import Ticker
@@ -90,10 +90,20 @@ def test_a_proposal_covers_every_field_once():
     # `per` is a price's quantity, a column other than the price's own
     ({"weight": Column("Gewicht", per="PE")}, "weight"),
     ({"net_purchase_price": Column("Preis", per="Preis")}, "net_purchase_price"),
+    # shapes normalisation can't build, which would crash a run (PR #30 review)
+    ({"manufacturer_part_number": SameAs("gtin")}, "same_as 'gtin' must name a field before it"),
+    ({"manufacturer_part_number": SameAs("name")}, "same_as 'name' must name a field before it"),
+    ({"weight": Constant("1.000", FieldKind.RULE)}, "weight: a number is read from a column"),
+    ({"net_purchase_price": Constant("5", FieldKind.LOOKUP)}, "net_purchase_price: a number is read from a column"),
 ])
 def test_an_entry_must_point_at_something_real(overrides, message):
     with pytest.raises((ValueError, TypeError), match=message):
         proposal(**overrides)
+
+
+def test_identifiers_lead_the_record():
+    # The same_as order rule relies on it: an identifier can then only copy an identifier.
+    assert FIELDS[:len(IDENTIFIER_FIELDS)] == IDENTIFIER_FIELDS
 
 
 def test_a_source_without_gtin_or_part_number_leaves_them_missing():
