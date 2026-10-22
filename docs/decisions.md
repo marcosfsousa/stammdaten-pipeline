@@ -241,6 +241,10 @@ The ground truth records fields "as the rules say they should come out" (D18), s
   - A weight stored as text is parsed and rounded the same way (`"1"` → `1.000`); a text cell with no number in it counts as empty.
   - Checked by the author in Excel on V0926, column P, before typing: 30,181 weights are numbers, the smallest above zero is 0.001, so no non-zero weight rounds to `0.000` (which Ameise would read as no weight, D19). 50 are text: each converts to a number in Excel, none contains a point or a comma, and the smallest is 1, so that check is not a misread of a decimal point (German Excel reads `0.5` as 5). Text values seen while typing the ground truth include `1`, `150` and `375`. The other cells, about 675, are empty.
   - *Corrected 21.10.2026:* the first version said the 50 text weights were each `1`. That came from looking at a few cells; two ground-truth rows then turned up text weights of 150 and 375. The sentence now rests on counts, not on cells seen by eye.
+- **Net purchase price:** `Listenpreis pro Preiseinheit`, together with `Preiseinheit`. Currency: `Währung`. *Added 22.10.2026 from #8.*
+  - This is a known gap. The Article Record's `net_purchase_price` is what the buyer pays the Supplier, exported as Ameise `Netto-EK` (`docs/ameise-format.md`). V0926 carries only WAGO's list price, before any customer discount. So for A, the record and the Ameise CSV hold the list price under that name.
+  - Alternative: leave the price empty and flagged (hard rule 3).
+  - Reason: the list price is the only price in the source. An empty price would leave A's export path without a price, and price accuracy is measured on B only (D16). The results report names the gap.
 
 **D21. The reader (#7): one generic XLSX reader, stage-level provenance.**
 - **`read_xlsx`, not a WAGO reader.** Nothing in reading a sheet is WAGO-specific, so Supplier B's Excel file reuses it. It reads the first worksheet and records its name rather than requiring `0926`, since the next price list will carry another. Row 1 is the header.
