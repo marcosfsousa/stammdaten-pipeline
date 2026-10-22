@@ -6,11 +6,11 @@ needs its own confirmation (rule 2: no unconfirmed proposal reaches normalisatio
 import json
 import tomllib
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 
-from stammdaten.record import FIELDS, FieldKind
+from stammdaten.record import FIELDS, IDENTIFIER_FIELDS, FieldKind
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS supplier_mappings (
@@ -67,6 +67,8 @@ class Missing:
 
 Entry = Column | Constant | SameAs | Missing
 CONSTANT_KINDS = (FieldKind.LOOKUP, FieldKind.RULE)
+STORE_KEY = "supplier_article_number"
+PER_FIELDS = ("net_purchase_price",)
 
 
 def _named(value) -> bool:
@@ -101,9 +103,15 @@ class SupplierMapping:
         self._check_state()
 
     def _check_entry(self, field, entry):
+        if field in IDENTIFIER_FIELDS and isinstance(entry, Constant):
+            raise ValueError(f"{field}: an identifier is copied from the source, never a constant (rule 1)")
+        if field == STORE_KEY and not isinstance(entry, Column):
+            raise ValueError(f"{field}: the store key is read from a column of its own")
         if isinstance(entry, Column):
             if entry.header is None:
                 raise ValueError(f"{field}: a column entry needs a header")
+            if entry.per is not None and (field not in PER_FIELDS or entry.per == entry.header):
+                raise ValueError(f"{field}: `per` names a price's quantity column, other than the price's own")
             for header in (entry.header, entry.per):
                 if header is not None and header not in self.headers:
                     raise ValueError(f"{field}: column {header!r} is not in the source headers")
@@ -201,6 +209,8 @@ def store_confirmed_file(store, path: Path) -> SupplierMapping:
     mapping, by, on = load_mapping_file(path)
     if not _named(by):
         raise ValueError(f"{Path(path).name}: confirmed_by is empty, so the mapping is not confirmed")
+    if isinstance(on, date) and not isinstance(on, datetime):
+        on = on.isoformat()  # an unquoted TOML date
     try:
         if date.fromisoformat(on).isoformat() != on:
             raise ValueError

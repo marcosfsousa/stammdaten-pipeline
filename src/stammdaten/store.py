@@ -5,6 +5,7 @@ import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -159,8 +160,6 @@ class Store:
     def confirm_mapping(self, supplier: str, version: int, by: str, at: str | None = None) -> SupplierMapping:
         """The Mapping Confirmation: a named human approves the latest version, once.
         `at` is when they confirmed it, if not now (a reviewed mapping file)."""
-        if not isinstance(by, str) or not by.strip():
-            raise ValueError("a Mapping Confirmation needs the confirming human")
         with self._atomic():
             versions = self.mappings(supplier)
             current = next((m for m in versions if m.version == version), None)
@@ -171,13 +170,15 @@ class Store:
             if version != versions[-1].version:
                 raise ValueError(f"only the latest version of {supplier}'s mapping can be confirmed, "
                                  f"version {versions[-1].version}")
-            confirmed_at = self._clock() if at is None else at
+            # Built before the write, so a confirmation the model refuses is never stored.
+            confirmed = replace(current, state=MappingState.CONFIRMED, confirmed_by=by,
+                                confirmed_at=self._clock() if at is None else at)
             self.conn.execute(
                 "UPDATE supplier_mappings SET state = ?, confirmed_by = ?, confirmed_at = ?"
                 " WHERE supplier = ? AND version = ?",
-                (MappingState.CONFIRMED.value, by, confirmed_at, supplier, version),
+                (confirmed.state.value, confirmed.confirmed_by, confirmed.confirmed_at, supplier, version),
             )
-        return next(m for m in self.mappings(supplier) if m.version == version)
+        return confirmed
 
     def confirmed_mapping(self, supplier: str) -> SupplierMapping:
         """The gate before normalisation (rule 2): the Supplier's latest mapping,

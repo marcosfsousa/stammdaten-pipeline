@@ -78,10 +78,28 @@ def test_a_proposal_covers_every_field_once():
     ({"manufacturer": Constant("Maker GmbH", FieldKind.MODEL)}, "model"),
     ({"manufacturer": Constant("Maker GmbH", FieldKind.VERBATIM)}, "verbatim"),
     ({"name": "Text"}, "name"),
+    # rule 1: an identifier is copied from the source, never a constant
+    ({"gtin": Constant("4006209000000", FieldKind.LOOKUP)}, "gtin"),
+    ({"manufacturer_part_number": Constant("X-1", FieldKind.RULE)}, "manufacturer_part_number"),
+    # the store key is read from a column: never a constant, never missing
+    ({"supplier_article_number": Constant("X-1", FieldKind.LOOKUP),
+      "manufacturer_part_number": Column("Nr")}, "supplier_article_number"),
+    ({"supplier_article_number": Missing(), "manufacturer_part_number": Column("Nr")}, "supplier_article_number"),
+    ({"supplier_article_number": SameAs("gtin"), "manufacturer_part_number": Column("Nr")},
+     "supplier_article_number"),
+    # `per` is a price's quantity, a column other than the price's own
+    ({"weight": Column("Gewicht", per="PE")}, "weight"),
+    ({"net_purchase_price": Column("Preis", per="Preis")}, "net_purchase_price"),
 ])
 def test_an_entry_must_point_at_something_real(overrides, message):
     with pytest.raises((ValueError, TypeError), match=message):
         proposal(**overrides)
+
+
+def test_a_source_without_gtin_or_part_number_leaves_them_missing():
+    """Rule 3: a missing identifier stays missing and is flagged later; only the store key must exist."""
+    mapping = proposal(gtin=Missing(), manufacturer_part_number=Missing())
+    assert mapping.fields["gtin"] == Missing()
 
 
 @pytest.mark.parametrize("headers", [(), ("Nr", "Nr", "Text", "EAN", "Preis", "PE", "Gewicht"), ("Nr", " ")])
@@ -153,6 +171,19 @@ def test_confirm_needs_a_human(store, by):
     with pytest.raises((ValueError, TypeError)):
         store.confirm_mapping("supplier-a", 1, by=by)
     assert store.mappings("supplier-a")[0].state is MappingState.PROPOSED
+
+
+@pytest.mark.parametrize("by, at", [
+    ("marcos", ""), ("marcos", "   "), ("marcos", 20261022), ("", "2026-10-22"), (None, None),
+])
+def test_a_refused_confirmation_writes_nothing(store, by, at):
+    """A confirmation is checked before it is written: a refused one leaves the
+    proposal readable and still open to a valid confirmation."""
+    store.save_mapping(proposal())
+    with pytest.raises((ValueError, TypeError)):
+        store.confirm_mapping("supplier-a", 1, by=by, at=at)
+    assert store.mappings("supplier-a") == [replace(proposal(), version=1)]
+    assert store.confirm_mapping("supplier-a", 1, by="marcos", at="2026-10-22").confirmed_at == "2026-10-22"
 
 
 def test_confirm_refuses_unknown_versions(store):
@@ -305,6 +336,19 @@ def test_a_mapping_file_entry_must_be_exactly_one_known_shape(tmp_path, body_cha
 def test_a_mapping_file_without_a_confirmation_is_not_stored_as_confirmed(store, tmp_path, by, on):
     with pytest.raises(ValueError):
         store_confirmed_file(store, mapping_file(tmp_path, by=by, on=on))
+    assert store.mappings("supplier-a") == []
+
+
+def test_a_mapping_file_may_write_the_date_as_a_toml_date(store, tmp_path):
+    body = TOML_BODY.replace('confirmed_on = "{on}"', "confirmed_on = {on}")
+    stored = store_confirmed_file(store, mapping_file(tmp_path, body=body))
+    assert stored.confirmed_at == "2026-10-22"
+
+
+def test_a_mapping_file_date_is_a_date_not_a_time(store, tmp_path):
+    body = TOML_BODY.replace('confirmed_on = "{on}"', "confirmed_on = {on}")
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        store_confirmed_file(store, mapping_file(tmp_path, on="2026-10-22T10:30:00", body=body))
     assert store.mappings("supplier-a") == []
 
 
