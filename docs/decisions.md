@@ -264,7 +264,7 @@ Hard rule 4 says an error in an import-critical field blocks the row; this says 
 - **Import-critical, so the row is rejected:**
   - the supplier article number is missing or invalid: it is the store key and Ameise's `Artikelnummer (Lieferant)`;
   - the manufacturer part number or GTIN is present but invalid; a GTIN is invalid unless it is text of 8, 12, 13 or 14 digits with a correct check digit;
-  - the name is missing: Ameise does not import a row without `Artikelname` (`docs/ameise-format.md`). This includes an error cell such as `#N/A`, so every V0926 row with an `#N/A` name is rejected;
+  - the name is missing: Ameise does not import a row without `Artikelname` (`docs/ameise-format.md`). An error cell such as `#N/A` counts as missing. In V0926 this rejects the 7 rows with an empty `Bezeichung deutsch`, none of them in A's ground truth; V0926's 180 `#N/A` cells are in the English and French names, which A's mapping does not use (counted in the workbook's XML, 22.10.2026);
   - the price or its Preiseinheit is present but can't be read as a number, or the Preiseinheit is not a whole number above zero.
   - *Amended 22.10.2026:* a price whose Preiseinheit is missing is rejected as well (`price.per_missing`). Reading it as per 1 would be a guess about the unit.
 - **Not import-critical, so missing stays empty and flagged (hard rule 3):** GTIN, manufacturer part number, price, currency, unit, weight. A missing value has confidence 0.
