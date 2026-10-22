@@ -1,14 +1,18 @@
 """Value normalisation for non-identifier fields (D20, D22). A cell is passed as
-(value, cell_type) from the reader, (None, None) when absent. An error cell is
-missing, never text, and missing stays missing (rule 3)."""
+(value, cell_type) from the reader, (None, None) when absent. An error cell or
+whitespace-only text is missing, and missing stays missing (rule 3, D22)."""
 
 import re
-from decimal import ROUND_HALF_UP, Decimal, Inexact, localcontext
+from decimal import ROUND_HALF_UP, Decimal, Inexact, InvalidOperation, localcontext
 
 WEIGHT_STEP = Decimal("0.001")
 # A plain decimal in text: ASCII digits, an optional point. No comma, exponent,
 # underscore or NaN, all of which Decimal() would otherwise accept or misread.
 PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")
+
+
+def _missing(value, cell_type) -> bool:
+    return cell_type in (None, "e") or (cell_type == "s" and not value.strip())
 
 
 def _number(value, cell_type) -> Decimal | None:
@@ -25,21 +29,24 @@ def normalise_weight(value, cell_type) -> Decimal | None:
     number = _number(value, cell_type)
     if number is None:
         return None  # D20: text with no number in it counts as empty
-    return number.quantize(WEIGHT_STEP, rounding=ROUND_HALF_UP)
+    try:
+        return number.quantize(WEIGHT_STEP, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return None  # too many digits to hold 3 decimals: no weight anyone could mean
 
 
 def normalise_price(price, per) -> tuple[Decimal | None, str | None]:
     """The price per one unit: the price divided by its Preiseinheit, exact.
     Returns (value, None), (None, None) when missing, or (None, rule) to reject."""
-    price_value, price_type = price
-    if price_type in (None, "e"):
+    if _missing(*price):
         return None, None
+    price_value, price_type = price
     amount = _number(price_value, price_type)
     if amount is None:
         return None, "price.unreadable"
-    per_value, per_type = per
-    if per_type in (None, "e"):
+    if _missing(*per):
         return None, "price.per_missing"
+    per_value, per_type = per
     quantity = _number(per_value, per_type)
     if quantity is None or quantity <= 0 or quantity != quantity.to_integral_value():
         return None, "price.per_invalid"

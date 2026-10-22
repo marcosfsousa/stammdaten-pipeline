@@ -39,6 +39,9 @@ def test_weight(value, cell_type, expected):
     ("", "s"),
     ("NaN", "s"),
     ("Infinity", "s"),
+    ("   ", "s"),
+    ("1" * 26, "s"),  # beyond Decimal's precision: missing, not a crashed run
+    (1e30, "n"),
 ])
 def test_weight_missing(value, cell_type):
     assert normalise_weight(value, cell_type) is None
@@ -68,6 +71,7 @@ def test_price(price, per, expected):
     (ABSENT, ("100", "s")),
     (("#N/A", "e"), ("100", "s")),
     (ABSENT, ABSENT),
+    (("   ", "s"), ("100", "s")),  # D22: whitespace only is missing
 ])
 def test_price_missing_stays_missing(price, per):
     assert normalise_price(price, per) == (None, None)
@@ -86,6 +90,7 @@ def test_price_missing_stays_missing(price, per):
     ((12.34, "n"), ("abc", "s"), "price.per_invalid"),
     ((12.34, "n"), ABSENT, "price.per_missing"),  # a price with no unit can't be read
     ((12.34, "n"), ("#N/A", "e"), "price.per_missing"),
+    ((12.34, "n"), ("  ", "s"), "price.per_missing"),
 ])
 def test_price_rejected(price, per, rule):
     assert normalise_price(price, per) == (None, rule)

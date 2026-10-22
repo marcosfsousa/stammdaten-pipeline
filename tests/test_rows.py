@@ -1,4 +1,5 @@
 import csv
+import tomllib
 import sqlite3
 from decimal import Decimal
 from pathlib import Path
@@ -17,6 +18,10 @@ ROOT = Path(__file__).parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "wago_v0926_fixture.xlsx"
 WAGO_TOML = ROOT / "src" / "stammdaten" / "suppliers" / "wago_v0926.toml"
 GROUND_TRUTH = ROOT / "src" / "stammdaten" / "eval" / "ground_truth" / "wago_v0926.csv"
+LITERALS = ROOT / "tests" / "fixtures" / "identifier_literals.toml"
+# Real Kaiser and JUNG part numbers, each with its source file and version there (D16).
+REAL_PART_NUMBERS = [l["value"] for l in tomllib.loads(LITERALS.read_text(encoding="utf-8"))["literal"]
+                     if l["field"] == "part_number"]
 
 SUPPLIER = "supplier-a"
 FILE, SHEET = "list.xlsx", "Sheet1"
@@ -116,7 +121,7 @@ def test_an_accepted_row_is_normalised_and_upserted(confirmed):
     assert confirmed.get(SUPPLIER, "100-1") == record
 
 
-@pytest.mark.parametrize("number", ["B 148.00.03", "1000.1/2NPT", "071C", " 12-3"])
+@pytest.mark.parametrize("number", REAL_PART_NUMBERS + [" 12-3", "A 1.2/3-4"])
 def test_part_numbers_are_copied_verbatim(confirmed, number):
     # D11: no normalisation of separators, spaces or leading zeros.
     (record,) = process_rows(confirmed, SUPPLIER, [raw(Nr=(number, "s"))]).accepted
@@ -160,6 +165,18 @@ def test_a_number_in_a_text_field_is_derived_by_a_rule(confirmed):
     assert record.name == FieldValue("12345", src("Text", 2), FieldKind.RULE, 1.0)
 
 
+@pytest.mark.parametrize("header, field", [
+    ("EAN", "gtin"),
+    ("Preis", "net_purchase_price"),
+    ("Gewicht", "weight"),
+])
+def test_a_whitespace_only_cell_is_missing_in_every_field(confirmed, header, field):
+    # D22: whitespace only is missing, as in name and text fields; a missing GTIN keeps its row.
+    (record,) = process_rows(confirmed, SUPPLIER, [raw(**{header: ("   ", "s")})]).accepted
+    assert getattr(record, field).missing
+    assert getattr(record, field).source == src(header, 2)
+
+
 def test_no_weight_means_no_weight_unit(confirmed):
     # A's ground truth: weight_unit is empty when weight is.
     (record,) = process_rows(confirmed, SUPPLIER, [raw(Gewicht=(None, None))]).accepted
@@ -179,7 +196,7 @@ def test_a_mapped_missing_manufacturer_part_number_is_flagged(store):
 @pytest.mark.parametrize("cells, field, rule", [
     ({"Nr": (None, None)}, "supplier_article_number", "identifier.missing"),
     ({"Nr": (10100, "n")}, "supplier_article_number", "identifier.number_cell"),
-    ({"Nr": ("   ", "s")}, "supplier_article_number", "identifier.blank"),
+    ({"Nr": ("   ", "s")}, "supplier_article_number", "identifier.missing"),  # D22: blank is missing
     ({"Nr": ("#N/A", "e")}, "supplier_article_number", "identifier.missing"),
     ({"EAN": ("2000000000016", "s")}, "gtin", "gtin.check_digit"),
     ({"EAN": (4006381333931, "n")}, "gtin", "identifier.number_cell"),
@@ -221,6 +238,16 @@ def test_a_rejection_logs_the_raw_value_and_its_cell(confirmed):
     (event,) = events(confirmed, "reject")
     assert event == {"file": FILE, "sheet": SHEET, "row": 2, "field": "gtin",
                      "rule": "gtin.check_digit", "column": "C", "value": "2000000000016"}
+
+
+@pytest.mark.parametrize("pe, column, value", [
+    (("abc", "s"), "E", "abc"),
+    (("0", "s"), "E", "0"),
+    ((None, None), None, None),  # absent: no cell to point at
+])
+def test_a_bad_preiseinheit_is_logged_against_its_own_cell(confirmed, pe, column, value):
+    (rejection,) = process_rows(confirmed, SUPPLIER, [raw(PE=pe)]).rejections
+    assert (rejection.field, rejection.column, rejection.value) == ("net_purchase_price", column, value)
 
 
 def test_a_duplicate_article_number_rejects_every_occurrence(confirmed):

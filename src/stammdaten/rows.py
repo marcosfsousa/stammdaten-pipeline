@@ -84,6 +84,8 @@ def _build(row: RawRow, mapping) -> tuple[dict[str, FieldValue], list[tuple[str,
         if isinstance(entry, Column):
             cell = row.cells.get(entry.header)
             value, rule = _read(field, entry, cell, row, missing)
+            if rule is not None and rule.startswith("price.per_"):
+                cell = row.cells.get(entry.per)  # log the Preiseinheit that failed, not the price
         elif isinstance(entry, SameAs):
             source = values[entry.field]
             value = missing if source.missing else replace(source, kind=FieldKind.RULE)  # D20
@@ -107,8 +109,8 @@ def _read(field, entry: Column, cell: RawCell | None, row: RawRow, missing: Fiel
         return missing, None
     # A cell that yields no value is missing, but still points at its cell (rule 8).
     missing = replace(missing, source=cell.source)
-    if cell.cell_type == "e":
-        return missing, None  # D22: an error cell is missing, never text
+    if cell.cell_type == "e" or (cell.cell_type == "s" and not cell.value.strip()):
+        return missing, None  # D22: an error cell or whitespace only is missing, never text
     found = lambda value, kind: FieldValue(value, cell.source, kind, 1.0)
     if field in IDENTIFIER_CHECKS:
         rule = IDENTIFIER_CHECKS[field](cell.value, cell.cell_type)

@@ -10,7 +10,7 @@ from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 
-from stammdaten.record import FIELDS, IDENTIFIER_FIELDS, FieldKind
+from stammdaten.record import DECIMAL_FIELDS, FIELDS, IDENTIFIER_FIELDS, FieldKind
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS supplier_mappings (
@@ -116,6 +116,8 @@ class SupplierMapping:
                 if header is not None and header not in self.headers:
                     raise ValueError(f"{field}: column {header!r} is not in the source headers")
         elif isinstance(entry, Constant):
+            if field in DECIMAL_FIELDS:
+                raise ValueError(f"{field}: a number is read from a column, never a constant")
             if not _named(entry.value):
                 raise ValueError(f"{field}: a constant needs a value")
             if entry.kind not in CONSTANT_KINDS:
@@ -124,6 +126,11 @@ class SupplierMapping:
         elif isinstance(entry, SameAs):
             if not isinstance(self.fields.get(entry.field), Column):
                 raise ValueError(f"{field}: same_as {entry.field!r} must name a field read from a column")
+            # Normalisation builds fields in record order, so the copied one comes first.
+            # Identifiers lead the record, so an identifier can only copy an identifier
+            # and never skips the identifier check (rule 1).
+            if FIELDS.index(entry.field) > FIELDS.index(field):
+                raise ValueError(f"{field}: same_as {entry.field!r} must name a field before it")
         elif not isinstance(entry, Missing):
             raise TypeError(f"{field}: unknown mapping entry {entry!r}")
 
