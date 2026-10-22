@@ -1,13 +1,15 @@
 """SQLite article store. Every field write is tagged with the open batch (rule 5)
 and leaves a provenance record in the same transaction (rule 6)."""
 
+import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from stammdaten import provenance
+from stammdaten import mapping, provenance
+from stammdaten.mapping import MappingState, SupplierMapping, UnconfirmedMapping
 from stammdaten.provenance import ProvenanceRecord, StageEvent
 from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, Source
 
@@ -58,7 +60,7 @@ class Store:
         self._clock = clock
         self._new_batch_id = new_batch_id
         self._batch_id = None
-        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA)
+        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA + ";" + mapping.SCHEMA)
 
     @classmethod
     def open(cls, path, **kwargs):
@@ -133,6 +135,89 @@ class Store:
             provenance.write_stage_event(self.conn, StageEvent(
                 batch_id=self._batch_id, ts=self._clock(), stage=stage, payload=payload,
             ))
+
+    def save_mapping(self, proposal: SupplierMapping) -> int:
+        """Store a Mapping Proposal as the Supplier's next version, unconfirmed."""
+        if not isinstance(proposal, SupplierMapping):
+            raise TypeError(f"expected SupplierMapping, not {type(proposal).__name__}")
+        if proposal.version is not None or proposal.state is not MappingState.PROPOSED:
+            raise ValueError("only a new, unconfirmed proposal can be saved; a stored version is never edited")
+        with self._atomic():
+            (latest,) = self.conn.execute(
+                "SELECT MAX(version) FROM supplier_mappings WHERE supplier = ?", (proposal.supplier,)
+            ).fetchone()
+            version = (latest or 0) + 1
+            self.conn.execute(
+                "INSERT INTO supplier_mappings (supplier, version, fields, headers, state, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (proposal.supplier, version, mapping.fields_to_json(proposal.fields),
+                 json.dumps(list(proposal.headers), ensure_ascii=False),
+                 MappingState.PROPOSED.value, self._clock()),
+            )
+        return version
+
+    def confirm_mapping(self, supplier: str, version: int, by: str, at: str | None = None) -> SupplierMapping:
+        """The Mapping Confirmation: a named human approves the latest version, once.
+        `at` is when they confirmed it, if not now (a reviewed mapping file)."""
+        if not isinstance(by, str) or not by.strip():
+            raise ValueError("a Mapping Confirmation needs the confirming human")
+        with self._atomic():
+            versions = self.mappings(supplier)
+            current = next((m for m in versions if m.version == version), None)
+            if current is None:
+                raise LookupError(f"{supplier} has no mapping version {version}")
+            if current.state is MappingState.CONFIRMED:
+                raise ValueError(f"{supplier} mapping version {version} is already confirmed")
+            if version != versions[-1].version:
+                raise ValueError(f"only the latest version of {supplier}'s mapping can be confirmed, "
+                                 f"version {versions[-1].version}")
+            confirmed_at = self._clock() if at is None else at
+            self.conn.execute(
+                "UPDATE supplier_mappings SET state = ?, confirmed_by = ?, confirmed_at = ?"
+                " WHERE supplier = ? AND version = ?",
+                (MappingState.CONFIRMED.value, by, confirmed_at, supplier, version),
+            )
+        return next(m for m in self.mappings(supplier) if m.version == version)
+
+    def confirmed_mapping(self, supplier: str) -> SupplierMapping:
+        """The gate before normalisation (rule 2): the Supplier's latest mapping,
+        only if a human confirmed it. Logs which version the run uses."""
+        if self._batch_id is None:
+            raise RuntimeError("a mapping is used inside an open batch")
+        versions = self.mappings(supplier)
+        if not versions:
+            raise UnconfirmedMapping(f"{supplier} has no Supplier Mapping")
+        latest = versions[-1]
+        if latest.state is not MappingState.CONFIRMED:
+            raise UnconfirmedMapping(f"{supplier} mapping version {latest.version} is not confirmed")
+        self.log_stage("mapping", {
+            "supplier": supplier,
+            "version": latest.version,
+            "state": latest.state.value,
+            "confirmed_by": latest.confirmed_by,
+            "confirmed_at": latest.confirmed_at,
+        })
+        return latest
+
+    def mappings(self, supplier: str) -> list[SupplierMapping]:
+        """Every stored version for the Supplier, oldest first, confirmed or not."""
+        cursor = self.conn.execute(
+            "SELECT version, fields, headers, state, confirmed_by, confirmed_at FROM supplier_mappings"
+            " WHERE supplier = ? ORDER BY version",
+            (supplier,),
+        )
+        return [
+            SupplierMapping(
+                supplier=supplier,
+                fields=mapping.fields_from_json(fields),
+                headers=tuple(json.loads(headers)),
+                version=version,
+                state=MappingState(state),
+                confirmed_by=confirmed_by,
+                confirmed_at=confirmed_at,
+            )
+            for version, fields, headers, state, confirmed_by, confirmed_at in cursor
+        ]
 
     @contextmanager
     def _atomic(self):
