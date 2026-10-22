@@ -266,6 +266,7 @@ Hard rule 4 says an error in an import-critical field blocks the row; this says 
   - the manufacturer part number or GTIN is present but invalid; a GTIN is invalid unless it is text of 8, 12, 13 or 14 digits with a correct check digit;
   - the name is missing: Ameise does not import a row without `Artikelname` (`docs/ameise-format.md`). This includes an error cell such as `#N/A`, so every V0926 row with an `#N/A` name is rejected;
   - the price or its Preiseinheit is present but can't be read as a number, or the Preiseinheit is not a whole number above zero.
+  - *Amended 22.10.2026:* a price whose Preiseinheit is missing is rejected as well (`price.per_missing`). Reading it as per 1 would be a guess about the unit.
 - **Not import-critical, so missing stays empty and flagged (hard rule 3):** GTIN, manufacturer part number, price, currency, unit, weight. A missing value has confidence 0.
 - **An error cell counts as missing**, never as text, in every field.
 - **An identifier in a number cell is rejected** (`identifier.number_cell`), whatever its digits. Turning a number back into text is a conversion, not a copy (hard rule 1), and can't tell a lost leading zero. Restoring a GTIN's leading zeros is #17's job, with Value Review (D11).
