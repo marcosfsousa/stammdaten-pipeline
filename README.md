@@ -34,6 +34,16 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
    pytest
    ```
 
+   With V0926 in `input/`, this includes the check that A's identifiers come out at 100 % against the ground truth.
+
+## Run
+
+```sh
+python -m stammdaten run
+```
+
+This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash check, read, the confirmed Supplier Mapping, normalisation, validation, upsert, export and export validation. It writes `out/wago_v0926_ameise.csv` and logs every stage to `out/stammdaten.sqlite`, then prints the rows read, accepted, rejected, written and rejected at export. If the file doesn't match the pin, or export validation refuses the CSV, the run exits 1 and the batch is marked `failed`. `python -m stammdaten run --help` lists the options for another file, mapping or output path.
+
 ## Data-file guard
 
 `scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .xlsb .ods .csv .tsv .zip .gz .tar .7z .xml .db .sqlite` outside `tests/fixtures/` and `src/stammdaten/eval/ground_truth/` (D16). It runs as the pre-commit hook and as a step in CI. Fetched files go in `input/`, run output in `out/`; both are gitignored.
