@@ -1,0 +1,7 @@
+Artikelnummer (Lieferant);HAN;GTIN;Hersteller;Artikelname;Netto-EK;Verkaufseinheit;Artikelgewicht
+100-1;100-1;2000000000015;Maker GmbH;Klemme für Hutschiene, Größe 2;0,1234;Stk;0,004
+100-2;;;Maker GmbH;"Abzweigdose; grau ""IP55""";12,5;Stk;1,250
+100-3;100-3;012345678905;Maker GmbH;Kabel 3x1,5 mm²;0,0000005;m;
+100-4;100-4;20000004;;Verbindungsklemme;10000000000000000;Stk;150,000
+100-5;100-5;02000000000008;Maker GmbH;Prüfadapter;;;0,250
+100-6;100-6;;Maker GmbH;Endplatte;0,00;Stk;2,000
