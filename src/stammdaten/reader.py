@@ -2,6 +2,7 @@
 each with its source location. The read is logged as a stage event (rule 6)."""
 
 import hashlib
+import io
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,8 +34,11 @@ class RawRow:
 
 def read_xlsx(path: Path, store: Store) -> list[RawRow]:
     path = Path(path)
-    sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    # One read: the logged hash is of exactly the bytes parsed, so a file that
+    # changes on disk mid-read can't pass a pin it doesn't match (#33 review).
+    data = path.read_bytes()
+    sha256 = hashlib.sha256(data).hexdigest()
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
         ws = wb.worksheets[0]
         # Read-only mode stops at the stored <dimension>, which some exporters

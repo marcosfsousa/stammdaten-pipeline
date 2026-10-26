@@ -309,6 +309,19 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
 - **Export validation** reads the written file back with its own checks, not the Exporter's formatting code (global rule 1): encoding and no BOM, the header, CRLF, the field count of each row, a non-empty `Artikelnummer (Lieferant)` and `Artikelname`, numbers as digits with an optional decimal comma, GTIN digits, length and check digit, no supplier article number twice.
 - **Golden file:** `tests/fixtures/ameise_golden.csv`, written by hand by the agent from this decision and `docs/ameise-format.md`, with the author's go-ahead (26.10.2026). It is never regenerated from Exporter output (D16).
 
+**D24. The end-to-end run (#11): what one run exports, and where its pin lives.**
+Ruled by the author on 26.10.2026, before the run was built.
+- **A run exports only the records it accepted.** `export_ameise` takes the accepted supplier article numbers, so for every run, accepted = written + rejected at export, and the CSV holds the articles of the file that was read.
+  - Alternative: export every current record of the Supplier, which is what the Exporter did in #10.
+  - Reason: the store outlives a run. Exporting all of it would put articles from earlier runs that aren't in this file into the CSV, and "written" would stop reconciling with "accepted". `upsert` leaves unchanged fields on their old batch ID, so the batch can't say which records a run touched; the run's own list of accepted records can.
+- **The run reads its pin from the ground truth's `source.toml`** (`src/stammdaten/eval/ground_truth/wago_v0926.source.toml`): file name and SHA-256. The run checks both before reading and stops on a mismatch. A test asserts that the pin in `scripts/fetch_v0926.py` is the same, so the two copies can't drift apart.
+  - Alternative: a `[source]` table in the Supplier Mapping file.
+  - Reason: the ground truth is what was checked against that exact file (D16 "Drift"). The mapping is about columns, and putting a file's identity into it would mix the two.
+  - *Amended 26.10.2026 (PR #33 review):* the check before reading and the reader opened the file separately, so a file that changed between the two passed the pin and was read anyway, and the log showed `match: true` beside a different `read` hash. The reader now hashes and parses the same bytes, from one read, and the run compares that hash with the pin after reading too. A mismatch there logs a second `hash_check` event with `match: false` and fails the batch.
+- **A run is one batch.** The hash check, `read`, `mapping`, `reject`, `normalise`, `export_reject`, `export_warning` and `export` events all carry its batch ID, and a closing `run` event holds the rows read, accepted, rejected, written and rejected at export, counted from that batch's own stage events. Any failure closes the batch as `failed`.
+- **The file is written under a temporary name and given its final name only once export validation finds no problem.** A file that export validation refuses never sits where an import would pick it up, and an earlier file under the final name stays as it was. The `export` event therefore names the temporary file; the `export_check` and `run` events name the final one.
+- **Zero LLM calls (rule 2)** is tested as no network: the deterministic modules import no network or LLM module, and a whole run passes with sockets disabled. No LLM client exists yet (#14), so the run doesn't log a call count; a hard-coded 0 would be a claim, not a measurement.
+
 ## Open: next session
 
 Next work: see open GitHub issues.

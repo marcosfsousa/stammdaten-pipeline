@@ -36,12 +36,21 @@ EMPTY_BECOMES = {
 }
 
 
-def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR") -> None:
+def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR",
+                  keys: set[str] | None = None) -> None:
+    """Export the Supplier's current records, or only those whose supplier
+    article number is in `keys`: a run exports what it accepted (D24)."""
     if store.batch_id is None:
         raise RuntimeError("an export runs inside an open batch")
+    records = store.records(supplier)
+    if keys is not None:
+        unknown = set(keys) - {r.supplier_article_number.value for r in records}
+        if unknown:
+            raise KeyError(f"not in the store for {supplier}: {sorted(unknown)}")
+        records = [r for r in records if r.supplier_article_number.value in keys]
     rejects, warnings, rows = [], [], []
     units = Counter()
-    for record in store.records(supplier):
+    for record in records:
         failures = _failures(record, currency)
         if failures:
             rejects += [_reject(record, field, rule) for field, rule in failures]
