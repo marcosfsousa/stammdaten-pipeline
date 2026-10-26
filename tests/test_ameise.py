@@ -134,6 +134,28 @@ def test_export_event_records_the_file_hash_and_counts(store, tmp_path):
     assert [e.batch_id for e in store.stage_events() if e.stage == "export"] == ["batch-1"]
 
 
+# --- D24: a run exports only the records it accepted
+
+
+def test_keys_limit_the_export_to_those_records(store, tmp_path):
+    out = tmp_path / "ameise.csv"
+    export_ameise(store, SUPPLIER, out, keys={"100-2", "100-4", "100-7"})
+
+    golden = GOLDEN.read_bytes().split(b"\r\n")
+    assert out.read_bytes() == b"\r\n".join([golden[0], golden[2], golden[4], b""])
+    [export] = events(store, "export")
+    assert (export["rows_written"], export["rows_rejected"]) == (2, 1)
+    assert [e["supplier_article_number"] for e in events(store, "export_reject")] == ["100-7"]
+
+
+def test_a_key_not_in_the_store_is_refused_and_writes_no_file(store, tmp_path):
+    out = tmp_path / "ameise.csv"
+    with pytest.raises(KeyError):
+        export_ameise(store, SUPPLIER, out, keys={"100-1", "100-99"})
+    assert not out.exists()
+    assert events(store, "export") == []
+
+
 def test_export_outside_an_open_batch_writes_no_file(store, tmp_path):
     store.close_batch()
     out = tmp_path / "ameise.csv"
