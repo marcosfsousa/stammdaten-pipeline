@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from stammdaten.ameise import check_ameise_file, export_ameise
-from stammdaten.mapping import store_confirmed_file
+from stammdaten.mapping import UnconfirmedMapping, store_confirmed_file
 from stammdaten.reader import read_xlsx
 from stammdaten.rows import process_rows
 from stammdaten.store import Store
@@ -20,6 +20,14 @@ class PinMismatch(ValueError):
 
 class ExportInvalid(ValueError):
     """Export validation refused the written file."""
+
+
+# What a run refuses: a missing or unreadable file, a file that fails the pin
+# or the reader (ValueError, TypeError for a refused cell type, D21), a mapping
+# file that isn't confirmed (ValueError) or a stored one that isn't
+# (UnconfirmedMapping), and a refused export. The batch is already closed as
+# `failed`; anything else is a bug and keeps its traceback.
+REFUSALS = (OSError, ValueError, TypeError, UnconfirmedMapping, PinMismatch, ExportInvalid)
 
 
 @dataclass(frozen=True)

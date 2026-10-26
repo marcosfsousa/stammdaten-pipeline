@@ -44,6 +44,14 @@ python -m stammdaten run
 
 This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash check, read, the confirmed Supplier Mapping, normalisation, validation, upsert, export and export validation. It writes `out/wago_v0926_ameise.csv` and logs every stage to `out/stammdaten.sqlite`, then prints the rows read, accepted, rejected, written and rejected at export. If the file doesn't match the pin, or export validation refuses the CSV, the run exits 1 and the batch is marked `failed`. `python -m stammdaten run --help` lists the options for another file, mapping or output path.
 
+## Eval
+
+```sh
+python -m stammdaten eval
+```
+
+This runs every Supplier against its ground truth (D25), into a fresh store in `out/eval/<timestamp>/`, and prints identifier exact match, mapping accuracy per column and field accuracy per Field Kind. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's run is refused, or if its input file is missing. It refuses to start, also with exit 1, in a `--workdir` that already holds a store, or with two Suppliers of one name, since either would score records this run didn't produce. It is manual and never runs in CI.
+
 ## Data-file guard
 
 `scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .xlsb .ods .csv .tsv .zip .gz .tar .7z .xml .db .sqlite` outside `tests/fixtures/` and `src/stammdaten/eval/ground_truth/` (D16). It runs as the pre-commit hook and as a step in CI. Fetched files go in `input/`, run output in `out/`; both are gitignored.

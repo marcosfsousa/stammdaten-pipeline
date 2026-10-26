@@ -322,6 +322,29 @@ Ruled by the author on 26.10.2026, before the run was built.
 - **The file is written under a temporary name and given its final name only once export validation finds no problem.** A file that export validation refuses never sits where an import would pick it up, and an earlier file under the final name stays as it was. The `export` event therefore names the temporary file; the `export_check` and `run` events name the final one.
 - **Zero LLM calls (rule 2)** is tested as no network: the deterministic modules import no network or LLM module, and a whole run passes with sockets disabled. No LLM client exists yet (#14), so the run doesn't log a call count; a hard-coded 0 would be a claim, not a measurement.
 
+## 26.10.2026: Plan session 6
+
+**D25. The eval (#12): what each metric compares, and when the eval fails.**
+Ruled by the author on 26.10.2026, before the metric functions were written. Every point here can change an eval number, so the metric functions are critical code (D16 tie-break).
+- **Identifier exact match is measured on the exported CSV**, read back with Python's `csv` module, not the Exporter's code. The CSV is what reaches Ameise.
+- **Field accuracy is measured on the Article Records in the store.** Only the records carry a Field Kind, and the ground truth is written in Article Record terms (`Stck`, D20), while the CSV holds `Stk` (D23).
+- **Every field is compared as an exact string**, identifiers and the rest alike: the ground-truth value against `str()` of the record's value, with no trimming or numeric comparison. A stored weight is a Decimal rounded to 3 places (D20), so it reads `0.007` or `1.000`, as the ground truth is typed. An empty ground-truth value matches a missing record value and nothing else.
+  - Alternative: compare decimal fields numerically.
+  - Reason: one comparison rule, and the strictest one. A weight that loses its third decimal place is a defect the eval should see.
+- **Field accuracy is grouped by the Field Kind of the output value**, because the ground truth carries no kinds. Only the fields the ground truth holds are compared. The supplier article number is the key that pairs a ground-truth row with its record, so it is not counted as a field.
+  - A ground-truth row with no record counts once, on its own line ("no output"), and is credited to no kind.
+  - A missing record value counts on its own line ("missing"), not under its kind. A missing value carries `verbatim` with confidence 0 (`rows.py`), which would put an empty weight under verbatim when a present weight is derived by a rule.
+- **The share of rows sent to Value Review has rows read as its denominator.** Until Value Review exists (#17), the eval reports it as "not measured", not 0 %. A 0 would claim a measurement that never happened.
+- **Confidence bands** for the share of Mapping Proposals the human corrected (D12) are `[0, 0.5)`, `[0.5, 0.9)` and `[0.9, 1.0]`, as defaults of a parameter. An empty band has no rate. For A the eval reports the metric as "not measured" until Mapping Proposals exist (#15).
+- **Mapping accuracy per column** compares, for every header in the Supplier's file, the field the proposal assigns it to, or no field, with the confirmed mapping's assignment. `same_as` and `constant` fields have no column and are not counted.
+  - A price's quantity column (`per`, e.g. Preiseinheit) is an assignment of its own: a proposal that gets it wrong misses that header, because the price would come out wrong.
+  - For A the proposal is the hand-coded mapping and the truth is the confirmed mapping, the same file, so A's baseline is 100 % by construction. The baseline record says so; the number means something only once the LLM proposes (#15).
+- **Every eval run uses a fresh store** in `out/eval/<timestamp>/`, holding the database, the CSV and a results file.
+  - Reason: the store keeps the last value written across batches (D24), so values left there by an earlier run could enter the score.
+- **The eval exits non-zero** when identifier exact match is below 100 % for any Supplier (D16 item 5), when a Supplier's run is refused, or when a Supplier's input file is missing.
+  - Reason: skipping a Supplier with no input would let the 100 % gate pass on nothing.
+- **The eval stays manual** (D16). CI runs the tests of the metric functions and of the exit code on the WAGO fixture, never the eval on V0926.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
