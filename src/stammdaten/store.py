@@ -67,6 +67,11 @@ class Store:
     def open(cls, path, **kwargs):
         return cls(sqlite3.connect(path), **kwargs)
 
+    @property
+    def batch_id(self) -> str | None:
+        """The open batch, or None."""
+        return self._batch_id
+
     def open_batch(self, started_by: str) -> str:
         if self._batch_id is not None:
             raise RuntimeError(f"batch {self._batch_id} is still open")
@@ -242,36 +247,51 @@ class Store:
             " WHERE supplier = ? AND supplier_article_number = ?",
             (supplier, key),
         )
-        return {
-            field: {
-                "value": value,
-                "source": provenance.from_json(source),
-                "kind": kind,
-                "confidence": confidence,
-                "batch_id": batch_id,
-            }
-            for field, value, source, kind, confidence, batch_id in cursor
-        }
+        return {field: _field_state(*rest) for field, *rest in cursor}
 
     def get(self, supplier: str, supplier_article_number: str) -> ArticleRecord | None:
         states = self._current_states(supplier, supplier_article_number)
-        if not states:
-            return None
-        values = {}
-        for field, state in states.items():
-            value = state["value"]
-            if value is not None and field in DECIMAL_FIELDS:
-                value = Decimal(value)
-            values[field] = FieldValue(
-                value=value,
-                source=Source(**state["source"]),
-                kind=FieldKind(state["kind"]),
-                confidence=state["confidence"],
-            )
-        return ArticleRecord(**values)
+        return _record(states) if states else None
+
+    def records(self, supplier: str) -> list[ArticleRecord]:
+        """Every current record of the Supplier, in supplier article number order."""
+        cursor = self.conn.execute(
+            "SELECT supplier_article_number, field, value, source, kind, confidence, batch_id"
+            " FROM article_fields WHERE supplier = ? ORDER BY supplier_article_number",
+            (supplier,),
+        )
+        by_key: dict[str, dict[str, dict]] = {}
+        for key, field, *rest in cursor:
+            by_key.setdefault(key, {})[field] = _field_state(*rest)
+        return [_record(states) for states in by_key.values()]
 
     def provenance(self) -> list[ProvenanceRecord]:
         return provenance.read_all(self.conn)
 
     def stage_events(self) -> list[StageEvent]:
         return provenance.read_stage_events(self.conn)
+
+
+def _field_state(value, source, kind, confidence, batch_id) -> dict:
+    return {
+        "value": value,
+        "source": provenance.from_json(source),
+        "kind": kind,
+        "confidence": confidence,
+        "batch_id": batch_id,
+    }
+
+
+def _record(states: dict[str, dict]) -> ArticleRecord:
+    values = {}
+    for field, state in states.items():
+        value = state["value"]
+        if value is not None and field in DECIMAL_FIELDS:
+            value = Decimal(value)
+        values[field] = FieldValue(
+            value=value,
+            source=Source(**state["source"]),
+            kind=FieldKind(state["kind"]),
+            confidence=state["confidence"],
+        )
+    return ArticleRecord(**values)
