@@ -1,24 +1,19 @@
 """Command line: `python -m stammdaten run`. The defaults run Supplier A, WAGO's
-V0926, to an Ameise CSV in out/ (#11)."""
+V0926, to an Ameise CSV in out/ (#11). `python -m stammdaten eval` runs every
+Supplier against its ground truth into a fresh store in out/eval/ and exits
+non-zero below 100 % identifier exact match (#12, D25)."""
 
 import argparse
 import getpass
 import sys
 from pathlib import Path
 
-from stammdaten.mapping import UnconfirmedMapping
-from stammdaten.pipeline import ExportInvalid, PinMismatch, load_pin, run
+from stammdaten.eval import harness
+from stammdaten.pipeline import REFUSALS, load_pin, run
 from stammdaten.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
-
-# What a run refuses: a missing or unreadable file, a file that fails the pin
-# or the reader (ValueError, TypeError for a refused cell type, D21), a mapping
-# file that isn't confirmed (ValueError) or a stored one that isn't
-# (UnconfirmedMapping), and a refused export. The batch is already closed as
-# `failed`; anything else is a bug and keeps its traceback.
-REFUSALS = (OSError, ValueError, TypeError, UnconfirmedMapping, PinMismatch, ExportInvalid)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,7 +28,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", type=Path, default=ROOT / "out/wago_v0926_ameise.csv")
     r.add_argument("--currency", default="EUR")
     r.add_argument("--by", default=getpass.getuser(), help="who started the run")
+    e = commands.add_parser("eval", help="every Supplier against its ground truth; manual, never in CI")
+    e.add_argument("--workdir", type=Path, help="default: out/eval/<timestamp>")
+    e.add_argument("--by", default=getpass.getuser(), help="who started the eval")
     args = parser.parse_args(argv)
+    if args.command == "eval":
+        return _eval(args)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
     store = Store.open(args.db)
@@ -50,6 +50,12 @@ def main(argv: list[str] | None = None) -> int:
           f"rejected at export {result.rejected_at_export}")
     print(f"Ameise CSV: {result.out_path}")
     return 0
+
+
+def _eval(args) -> int:
+    report = harness.evaluate(harness.SUPPLIERS, args.workdir or harness.default_workdir(), args.by)
+    print(harness.summary(report))
+    return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":
