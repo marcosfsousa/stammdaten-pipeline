@@ -187,6 +187,31 @@ def test_a_wrong_file_name_stops_the_run(store, tmp_path):
     assert stages(store) == ["hash_check"]
 
 
+def test_a_file_changed_between_the_hash_check_and_the_read_stops_the_run(store, tmp_path, monkeypatch):
+    # #33 review: the pin was checked on one open of the file and the rows read from another.
+    copy = tmp_path / FIXTURE.name
+    copy.write_bytes(FIXTURE.read_bytes())
+    read = pipeline.read_xlsx
+
+    def change_then_read(path, store):
+        path.write_bytes(path.read_bytes() + b"\0")
+        return read(path, store)
+
+    monkeypatch.setattr(pipeline, "read_xlsx", change_then_read)
+    out = tmp_path / "ameise.csv"
+    with pytest.raises(PinMismatch):
+        run_fixture(store, out, input_path=copy)
+
+    assert stages(store) == ["hash_check", "read", "hash_check"]
+    first, _, second = store.stage_events()
+    assert first.payload["match"] is True
+    assert second.payload == {"file": FIXTURE.name, "expected_file": FIXTURE.name,
+                              "sha256": hashlib.sha256(copy.read_bytes()).hexdigest(),
+                              "expected_sha256": FIXTURE_PIN.sha256, "match": False}
+    assert batch_status(store, second.batch_id) == "failed"
+    assert not out.exists()
+
+
 def test_a_matching_file_logs_its_hash(store, tmp_path):
     run_fixture(store, tmp_path / "ameise.csv")
     [event] = [e.payload for e in store.stage_events() if e.stage == "hash_check"]
@@ -297,6 +322,71 @@ def test_the_command_exits_non_zero_on_a_wrong_hash(tmp_path, capsys):
 
     assert code == 1
     assert "SHA-256" in capsys.readouterr().err
+
+
+def run_command(tmp_path, *extra, input_path=FIXTURE):
+    """Run the command on `input_path`, pinned to that file as it stands."""
+    from stammdaten.__main__ import main
+
+    pin = tmp_path / "pin.toml"
+    sha256 = hashlib.sha256(input_path.read_bytes()).hexdigest() if input_path.exists() else "0" * 64
+    pin.write_text(f'file = "{input_path.name}"\nsha256 = "{sha256}"\n', encoding="utf-8")
+    db = tmp_path / "run.sqlite"
+    args = ["run", "--input", str(input_path), "--pin", str(pin), "--db", str(db),
+            "--out", str(tmp_path / "ameise.csv"), "--by", "tester", *extra]
+    return main(args), db
+
+
+def failed_batches(db):
+    conn = sqlite3.connect(db)
+    try:
+        return conn.execute("SELECT status FROM batches").fetchall()
+    finally:
+        conn.close()
+
+
+# #33 review: the likely first-run mistakes end in one line and exit 1, not a traceback.
+
+
+def test_the_command_reports_a_missing_input_file(tmp_path, capsys):
+    code, db = run_command(tmp_path, input_path=tmp_path / "missing.xlsx")
+
+    assert code == 1
+    assert capsys.readouterr().err.startswith("Run failed (FileNotFoundError): ")
+    assert failed_batches(db) == [("failed",)]
+
+
+def test_the_command_reports_an_unconfirmed_mapping(tmp_path, capsys):
+    unconfirmed = tmp_path / "wago.toml"
+    unconfirmed.write_text(WAGO_TOML.read_text(encoding="utf-8").replace('confirmed_by = "Marcos"', 'confirmed_by = ""'),
+                           encoding="utf-8")
+    code, db = run_command(tmp_path, "--mapping", str(unconfirmed))
+
+    assert code == 1
+    assert "not confirmed" in capsys.readouterr().err
+    assert failed_batches(db) == [("failed",)]
+
+
+def test_the_command_reports_a_file_the_reader_refuses(tmp_path, capsys):
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.active.append(["Artikelnummer"])
+    wb.active.append(["A-1", "stray"])
+    bad = tmp_path / "bad.xlsx"
+    wb.save(bad)
+    code, db = run_command(tmp_path, input_path=bad)
+
+    assert code == 1
+    assert capsys.readouterr().err.startswith("Run failed (ValueError): bad.xlsx Sheet!B2: value under no header")
+    assert failed_batches(db) == [("failed",)]
+
+
+def test_a_bug_still_ends_in_a_traceback(tmp_path, monkeypatch):
+    # Only the run's refusals are reported in one line; a programming error keeps its traceback.
+    monkeypatch.setattr(pipeline, "process_rows", lambda *a: None.accepted)
+    with pytest.raises(AttributeError):
+        run_command(tmp_path)
 
 
 # --- criterion 3: A's identifier exact match at 100 % on the real file (D16 item 5)

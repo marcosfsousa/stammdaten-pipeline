@@ -6,11 +6,19 @@ import getpass
 import sys
 from pathlib import Path
 
+from stammdaten.mapping import UnconfirmedMapping
 from stammdaten.pipeline import ExportInvalid, PinMismatch, load_pin, run
 from stammdaten.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
+
+# What a run refuses: a missing or unreadable file, a file that fails the pin
+# or the reader (ValueError, TypeError for a refused cell type, D21), a mapping
+# file that isn't confirmed (ValueError) or a stored one that isn't
+# (UnconfirmedMapping), and a refused export. The batch is already closed as
+# `failed`; anything else is a bug and keeps its traceback.
+REFUSALS = (OSError, ValueError, TypeError, UnconfirmedMapping, PinMismatch, ExportInvalid)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,8 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = run(store, supplier=args.supplier, input_path=args.input, pin=load_pin(args.pin),
                      mapping_file=args.mapping, out_path=args.out, started_by=args.by, currency=args.currency)
-    except (PinMismatch, ExportInvalid) as e:
-        print(f"Run failed: {e}", file=sys.stderr)
+    except REFUSALS as e:
+        print(f"Run failed ({type(e).__name__}): {e}", file=sys.stderr)
         return 1
     finally:
         store.conn.close()

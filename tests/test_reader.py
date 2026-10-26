@@ -195,6 +195,39 @@ def workbook(tmp_path, rows, name="edge.xlsx"):
     return path
 
 
+@pytest.mark.parametrize("swap", ["after the first read", "before openpyxl opens it"])
+def test_the_logged_hash_is_of_the_bytes_that_were_parsed(tmp_path, store, monkeypatch, swap):
+    # The file is swapped for another workbook partway through the read. The
+    # rows and the logged hash must both come from the bytes read first (#33 review).
+    path = workbook(tmp_path, [["Artikelnummer"], ["A-1"]])
+    other = workbook(tmp_path, [["Artikelnummer"], ["B-1"]], name="other.xlsx")
+    original, replacement = path.read_bytes(), other.read_bytes()
+
+    if swap == "after the first read":
+        read_bytes = Path.read_bytes
+
+        def read_then_swap(self):
+            data = read_bytes(self)
+            if self == path:
+                path.write_bytes(replacement)
+            return data
+
+        monkeypatch.setattr(Path, "read_bytes", read_then_swap)
+    else:
+        load = reader.openpyxl.load_workbook
+
+        def swap_then_load(*args, **kwargs):
+            path.write_bytes(replacement)
+            return load(*args, **kwargs)
+
+        monkeypatch.setattr(reader.openpyxl, "load_workbook", swap_then_load)
+    rows = read_xlsx(path, store)
+
+    assert [r.cells["Artikelnummer"].value for r in rows] == ["A-1"]
+    [event] = [e.payload for e in store.stage_events() if e.stage == "read"]
+    assert event["sha256"] == hashlib.sha256(original).hexdigest()
+
+
 def test_row_numbers_survive_an_empty_row(tmp_path, store):
     path = workbook(tmp_path, [["Artikelnummer"], ["A-1"], [None], ["A-3"]])
     assert [(r.row, r.cells["Artikelnummer"].source.row) for r in read_xlsx(path, store)] == [

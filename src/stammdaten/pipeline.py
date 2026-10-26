@@ -52,6 +52,7 @@ def run(store: Store, *, supplier: str, input_path: Path, pin: Pin, mapping_file
         _check_pin(store, input_path, pin)
         store_confirmed_file(store, mapping_file)  # raises unless a human confirmed it (rule 7)
         rows = read_xlsx(input_path, store)
+        _check_read(store, batch_id, input_path, pin)
         result = process_rows(store, supplier, rows)
         keys = {r.supplier_article_number.value for r in result.accepted}
         _export(store, supplier, out_path, currency, keys)
@@ -69,14 +70,26 @@ def _check_pin(store: Store, path: Path, pin: Pin) -> None:
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
-    sha256 = h.hexdigest()
-    match = path.name == pin.file and sha256 == pin.sha256
-    store.log_stage("hash_check", {
-        "file": path.name, "expected_file": pin.file,
-        "sha256": sha256, "expected_sha256": pin.sha256, "match": match,
-    })
+    _compare(store, path.name, h.hexdigest(), pin, log_match=True)
+
+
+def _check_read(store: Store, batch_id: str, path: Path, pin: Pin) -> None:
+    """The check before reading opened the file once; the reader opened it
+    again. Compare the hash of the bytes the reader parsed too, so the run
+    can't pass the pin on one file and read another (#33 review)."""
+    [read] = [e.payload for e in store.stage_events() if e.batch_id == batch_id and e.stage == "read"]
+    _compare(store, path.name, read["sha256"], pin, log_match=False)  # a match is the read event itself
+
+
+def _compare(store: Store, name: str, sha256: str, pin: Pin, log_match: bool) -> None:
+    match = name == pin.file and sha256 == pin.sha256
+    if log_match or not match:
+        store.log_stage("hash_check", {
+            "file": name, "expected_file": pin.file,
+            "sha256": sha256, "expected_sha256": pin.sha256, "match": match,
+        })
     if not match:
-        raise PinMismatch(f"{path.name} (SHA-256 {sha256}) is not the pinned {pin.file} (SHA-256 {pin.sha256})")
+        raise PinMismatch(f"{name} (SHA-256 {sha256}) is not the pinned {pin.file} (SHA-256 {pin.sha256})")
 
 
 def _export(store: Store, supplier: str, out_path: Path, currency: str, keys: set[str]) -> None:
