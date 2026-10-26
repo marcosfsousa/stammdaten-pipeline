@@ -35,6 +35,10 @@ NOT_MEASURED = {
 }
 
 
+class EvalRefused(ValueError):
+    """The eval can't give numbers that are this run's own."""
+
+
 @dataclass(frozen=True)
 class Supplier:
     name: str
@@ -53,9 +57,19 @@ SUPPLIERS = [
 
 
 def evaluate(suppliers: list[Supplier], workdir: Path, started_by: str) -> dict:
-    """One fresh store for the whole eval run (D25); the results file goes next to it."""
+    """One fresh store for the whole eval run (D25); the results file goes next to it.
+    Field accuracy reads every record of a Supplier in the store, so a store an
+    earlier run left, or two Suppliers of one name, would score records this run
+    didn't produce (#35 review). Both are refused before anything runs."""
+    names = [s.name for s in suppliers]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise EvalRefused(f"Suppliers named more than once: {', '.join(twice)}")
+    db = workdir / "stammdaten.sqlite"
+    if db.exists():
+        raise EvalRefused(f"{workdir} already holds a store; an eval run needs a fresh one")
     workdir.mkdir(parents=True, exist_ok=True)
-    store = Store.open(workdir / "stammdaten.sqlite")
+    store = Store.open(db)
     try:
         results = [_evaluate_one(store, s, workdir, started_by) for s in suppliers]
     finally:

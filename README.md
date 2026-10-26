@@ -50,7 +50,7 @@ This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash 
 python -m stammdaten eval
 ```
 
-This runs every Supplier against its ground truth (D25), into a fresh store in `out/eval/<timestamp>/`, and prints identifier exact match, mapping accuracy per column and field accuracy per Field Kind. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's run is refused, or if its input file is missing. It is manual and never runs in CI.
+This runs every Supplier against its ground truth (D25), into a fresh store in `out/eval/<timestamp>/`, and prints identifier exact match, mapping accuracy per column and field accuracy per Field Kind. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's run is refused, or if its input file is missing. It refuses to start, also with exit 1, in a `--workdir` that already holds a store, or with two Suppliers of one name, since either would score records this run didn't produce. It is manual and never runs in CI.
 
 ## Data-file guard
 

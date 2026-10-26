@@ -80,12 +80,44 @@ def test_one_wrong_identifier_exits_non_zero(tmp_path, monkeypatch, capsys):
     assert "Eval FAILED" in capsys.readouterr().out
 
 
+def mapping_for(tmp_path, name):
+    """A's confirmed mapping stored under another Supplier's name, so that Supplier runs."""
+    text = WAGO_TOML.read_text(encoding="utf-8")
+    assert text.count('supplier = "WAGO"') == 1
+    path = tmp_path / f"{name}_mapping.toml"
+    path.write_text(text.replace('supplier = "WAGO"', f'supplier = "{name}"'), encoding="utf-8")
+    return path
+
+
 def test_one_failing_supplier_fails_the_eval(tmp_path, monkeypatch):
     first = next(csv.DictReader(GROUND_TRUTH.open(encoding="utf-8", newline="")))
-    wrong = truth_file(tmp_path, change=(first["supplier_article_number"], "gtin", ""), name="wrong.csv")
-    code, report = run_eval(tmp_path, monkeypatch, [supplier(tmp_path), supplier(tmp_path, "B", ground_truth=wrong)])
+    key = first["supplier_article_number"]
+    wrong = truth_file(tmp_path, change=(key, "gtin", ""), name="wrong.csv")
+    b = supplier(tmp_path, "B", ground_truth=wrong, mapping=mapping_for(tmp_path, "B"))
+    code, report = run_eval(tmp_path, monkeypatch, [supplier(tmp_path), b])
     assert code == 1
-    assert [s["passed"] for s in report["suppliers"]] == [True, False]
+    # B ran and failed on its identifiers, not on a refusal (#35 review).
+    assert [(s["status"], s["passed"]) for s in report["suppliers"]] == [("ran", True), ("ran", False)]
+    assert report["suppliers"][1]["identifier_exact_match"]["misses"] == [[key, "gtin"]]
+
+
+def test_a_workdir_that_already_holds_a_store_is_refused(tmp_path, monkeypatch, capsys):
+    # D25: every eval run uses a fresh store; an old one would put earlier runs' records into the score.
+    code, _ = run_eval(tmp_path, monkeypatch, [supplier(tmp_path)])
+    results = (tmp_path / "eval" / "results.json").read_bytes()
+    assert code == 0
+
+    assert main(["eval", "--workdir", str(tmp_path / "eval"), "--by", "tester"]) == 1
+    assert "already holds" in capsys.readouterr().err
+    assert (tmp_path / "eval" / "results.json").read_bytes() == results  # the first run's results stay
+
+
+def test_a_supplier_named_twice_is_refused_before_anything_runs(tmp_path, monkeypatch, capsys):
+    # Two Suppliers of one name would share records in the store.
+    monkeypatch.setattr(harness, "SUPPLIERS", [supplier(tmp_path), supplier(tmp_path)])
+    assert main(["eval", "--workdir", str(tmp_path / "eval"), "--by", "tester"]) == 1
+    assert "WAGO" in capsys.readouterr().err
+    assert not (tmp_path / "eval" / "stammdaten.sqlite").exists()
 
 
 def test_a_missing_input_fails_the_eval(tmp_path, monkeypatch):

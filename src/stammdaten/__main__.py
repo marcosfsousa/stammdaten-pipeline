@@ -53,7 +53,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _eval(args) -> int:
-    report = harness.evaluate(harness.SUPPLIERS, args.workdir or harness.default_workdir(), args.by)
+    try:
+        report = harness.evaluate(harness.SUPPLIERS, args.workdir or harness.default_workdir(), args.by)
+    except harness.EvalRefused as e:
+        print(f"Eval refused: {e}", file=sys.stderr)
+        return 1
     print(harness.summary(report))
     return 0 if report["passed"] else 1
 
