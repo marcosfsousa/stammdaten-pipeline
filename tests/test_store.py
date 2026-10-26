@@ -84,6 +84,31 @@ def test_same_article_number_from_two_suppliers_are_two_records(store):
     assert store.get("supplier-b", "A-1001").name.value == "Other name"
 
 
+# --- #10: the Exporter lists a Supplier's records
+
+
+def test_records_lists_the_suppliers_records_in_article_number_order(store):
+    store.open_batch(started_by="marcos")
+    for key in ("B-2", "A-10", "A-2"):
+        store.upsert(SUPPLIER, make_record(supplier_article_number=fv(key)))
+    store.upsert("supplier-b", make_record(supplier_article_number=fv("A-1")))
+
+    keys = [r.supplier_article_number.value for r in store.records(SUPPLIER)]
+    assert keys == ["A-10", "A-2", "B-2"]  # text order, as SQLite and Python both sort
+
+
+def test_records_are_returned_as_get_returns_them(store):
+    record = make_record(weight=fv(None, confidence=0.0), net_purchase_price=fv(Decimal("5E-7")))
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, record)
+
+    assert store.records(SUPPLIER) == [record] == [store.get(SUPPLIER, "A-1001")]
+
+
+def test_records_of_a_supplier_with_none_is_empty(store):
+    assert store.records(SUPPLIER) == []
+
+
 # --- rule 5: every write is tagged with the batch ID of the run that made it
 
 
