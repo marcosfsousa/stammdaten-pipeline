@@ -1,9 +1,12 @@
 import hashlib
 import sqlite3
+import tempfile
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from stammdaten.ameise import check_ameise_file, export_ameise
 from stammdaten.record import ArticleRecord, FieldKind, FieldValue, Source
@@ -145,7 +148,7 @@ def test_export_outside_an_open_batch_writes_no_file(store, tmp_path):
 def test_each_rejection_at_export_is_logged_with_its_field_source(store, tmp_path):
     export_ameise(store, SUPPLIER, tmp_path / "ameise.csv")
 
-    assert events(store, "reject") == [
+    assert events(store, "export_reject") == [
         {"supplier_article_number": "100-7", "file": FILE, "sheet": SHEET, "row": 8,
          "field": "net_purchase_price", "rule": "price.negative", "column": "D", "value": "-1.5"},
         {"supplier_article_number": "100-8", "file": FILE, "sheet": SHEET, "row": 9,
@@ -165,7 +168,7 @@ def test_a_record_failing_two_rules_logs_both(tmp_path):
                                   weight=Decimal("1.000"), weight_unit="lb"))
     export_ameise(store, SUPPLIER, tmp_path / "ameise.csv")
 
-    assert [e["rule"] for e in events(store, "reject")] == ["price.negative", "weight.unit"]
+    assert [e["rule"] for e in events(store, "export_reject")] == ["price.negative", "weight.unit"]
     assert events(store, "export")[0]["rows_rejected"] == 1
 
 
@@ -177,7 +180,83 @@ def test_a_weight_without_its_unit_is_rejected(tmp_path):
                                   weight=Decimal("1.000"), weight_unit=None))
     export_ameise(store, SUPPLIER, tmp_path / "ameise.csv")
 
-    assert [e["rule"] for e in events(store, "reject")] == ["weight.unit"]
+    assert [e["rule"] for e in events(store, "export_reject")] == ["weight.unit"]
+
+
+def export_one(path, **values):
+    """Export one record; returns the store, so its events can be read."""
+    ticker = Ticker()
+    store = Store(sqlite3.connect(":memory:"), clock=ticker.now, new_batch_id=ticker.batch_id)
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, record(2, **{"supplier_article_number": "1", "name": "x",
+                                        "net_purchase_price": None, "weight": None, **values}))
+    export_ameise(store, SUPPLIER, path)
+    return store
+
+
+@pytest.mark.parametrize("values, field, rule", [
+    ({"weight": Decimal("-1.000")}, "weight", "weight.negative"),  # #32 review
+    ({"name": None}, "name", "name.missing"),
+    ({"name": "   "}, "name", "name.missing"),
+    ({"gtin": "2000000000016"}, "gtin", "gtin.check_digit"),
+    ({"gtin": "123"}, "gtin", "gtin.length"),
+    ({"gtin": "20000004 "}, "gtin", "gtin.not_digits"),
+])
+def test_a_record_the_validation_would_refuse_is_rejected_at_export(tmp_path, values, field, rule):
+    """Shape of the #32 finding: the Exporter must never write a row its own
+    export validation rejects. The store holds records process_rows never saw."""
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, **values)
+
+    assert [(e["field"], e["rule"]) for e in events(store, "export_reject")] == [(field, rule)]
+    assert out.read_bytes() == GOLDEN.read_bytes().split(b"\r\n")[0] + b"\r\n"
+
+
+def test_a_negative_zero_weight_is_written_as_zero(tmp_path):
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, weight=Decimal("-0.000"))
+
+    assert events(store, "export_reject") == []
+    assert out.read_text(encoding="utf-8").splitlines()[1].endswith(";0,000")
+
+
+def test_rejections_at_export_are_told_apart_from_those_in_normalisation(store, tmp_path):
+    export_ameise(store, SUPPLIER, tmp_path / "ameise.csv")
+
+    assert events(store, "reject") == []  # reject is process_rows' stage (#32 review)
+    assert len(events(store, "export_reject")) == 4
+
+
+texts = st.text(st.characters(codec="utf-8", exclude_categories=["Cs"]), max_size=12)
+decimals = st.decimals(allow_nan=False, allow_infinity=False, places=None) | st.none()
+# Mostly records the Exporter writes, so a value it shouldn't write reaches the
+# file instead of hiding behind another field's Rejection.
+fields = st.fixed_dictionaries({
+    "manufacturer_part_number": texts | st.none(),
+    "gtin": st.none() | st.sampled_from(["2000000000015", "20000004", "012345678905"]) | texts,
+    "manufacturer": texts | st.none(),
+    "name": texts.filter(str.strip) | texts,
+    "net_purchase_price": decimals,
+    "currency": st.just("EUR") | st.sampled_from(["CHF", None]),
+    "unit": texts | st.none(),
+    "weight": decimals,
+    "weight_unit": st.just("kg") | st.sampled_from(["g", None]),
+})
+
+
+@settings(max_examples=300, deadline=None)
+@given(st.lists(fields, max_size=5), st.lists(texts.filter(str.strip), min_size=5, max_size=5, unique=True))
+def test_whatever_the_exporter_writes_passes_export_validation(rows, keys):
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "ameise.csv"
+        ticker = Ticker()
+        store = Store(sqlite3.connect(":memory:"), clock=ticker.now, new_batch_id=ticker.batch_id)
+        store.open_batch(started_by="marcos")
+        for i, (values, key) in enumerate(zip(rows, keys), start=2):
+            store.upsert(SUPPLIER, record(i, supplier_article_number=key, **values))
+        export_ameise(store, SUPPLIER, out)
+
+        assert check_ameise_file(out) == []
 
 
 def test_rows_written_with_an_empty_weight_or_price_are_logged_one_by_one(store, tmp_path):

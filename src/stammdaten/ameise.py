@@ -13,6 +13,7 @@ from pathlib import Path
 
 from stammdaten.record import ArticleRecord
 from stammdaten.store import Store
+from stammdaten.validate import check_gtin
 
 # Wawi field names, so Ameise pre-maps the columns. No `Artikelnummer` (D23).
 COLUMNS = {
@@ -63,7 +64,7 @@ def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR"
     Path(path).write_bytes(data)
 
     for payload in rejects:
-        store.log_stage("reject", payload)
+        store.log_stage("export_reject", payload)  # `reject` is normalisation's
     for payload in warnings:
         store.log_stage("export_warning", payload)
     store.log_stage("export", {
@@ -80,14 +81,25 @@ def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR"
 
 
 def _failures(record: ArticleRecord, currency: str) -> list[tuple[str, str]]:
-    """Rejections at export (D23), in record field order."""
+    """Rejections at export (D23), in record field order. The store holds
+    records whatever produced them, so nothing is written that export
+    validation would refuse."""
     failures = []
+    gtin = record.gtin.value
+    rule = None if gtin is None else check_gtin(gtin, "s")
+    if rule is not None:
+        failures.append(("gtin", rule))
+    if record.name.missing or not record.name.value.strip():
+        failures.append(("name", "name.missing"))
     price = record.net_purchase_price.value
     if price is not None and price < 0:
         failures.append(("net_purchase_price", "price.negative"))
     if price is not None and record.currency.value != currency:
         failures.append(("currency", "currency.mismatch"))  # Ameise has no currency field
-    if record.weight.value is not None and record.weight_unit.value != WEIGHT_UNIT:
+    weight = record.weight.value
+    if weight is not None and weight < 0:
+        failures.append(("weight", "weight.negative"))
+    if weight is not None and record.weight_unit.value != WEIGHT_UNIT:
         failures.append(("weight_unit", "weight.unit"))
     return failures
 
