@@ -337,6 +337,7 @@ Ruled by the author on 26.10.2026, before the metric functions were written. Eve
 - **The share of rows sent to Value Review has rows read as its denominator.** Until Value Review exists (#17), the eval reports it as "not measured", not 0 %. A 0 would claim a measurement that never happened.
 - **Confidence bands** for the share of Mapping Proposals the human corrected (D12) are `[0, 0.5)`, `[0.5, 0.9)` and `[0.9, 1.0]`, as defaults of a parameter. An empty band has no rate. For A the eval reports the metric as "not measured" until Mapping Proposals exist (#15).
 - **Mapping accuracy per column** compares, for every header in the Supplier's file, the field the proposal assigns it to, or no field, with the confirmed mapping's assignment. `same_as` and `constant` fields have no column and are not counted.
+  - A price's quantity column (`per`, e.g. Preiseinheit) is an assignment of its own: a proposal that gets it wrong misses that header, because the price would come out wrong.
   - For A the proposal is the hand-coded mapping and the truth is the confirmed mapping, the same file, so A's baseline is 100 % by construction. The baseline record says so; the number means something only once the LLM proposes (#15).
 - **Every eval run uses a fresh store** in `out/eval/<timestamp>/`, holding the database, the CSV and a results file.
   - Reason: the store keeps the last value written across batches (D24), so values left there by an earlier run could enter the score.
