@@ -67,6 +67,7 @@ Umlauts in a UTF-8 file read correctly in the Ameise preview with encoding set t
 
 - Write UTF-8, `;`, `"` quoting, a header row, decimal comma, no thousands separator. The template that imports the file must be set to match, and the encoding has to be switched away from the default.
 - Use the Wawi field names above as headers, so Ameise pre-maps them.
-- **Missing weight (hard rule 3):** Ameise turns an empty `Artikelgewicht` into 0 while reading the file, so an empty cell does not stay missing. The Exporter must not let a missing weight through as an empty cell and claim it stays missing. What it does instead is a decision for session 5, not for this spike.
+- **Missing weight (hard rule 3):** Ameise turns an empty `Artikelgewicht` into 0 while reading the file, so an empty cell does not stay missing. The Exporter must not let a missing weight through as an empty cell and claim it stays missing. What it does instead is a decision for session 5, not for this spike. *Decided in D23 (26.10.2026):* the cell is written empty and the row is logged as one Wawi will store with weight 0.
 - The supplier fields need a supplier existing in Wawi before import; the manufacturer field needs the manufacturer existing in Wawi.
-- Open for session 5: whether Wawi's `Artikelnummer` is filled from the supplier article number, or left empty for Wawi to assign.
+- Open for session 5: whether Wawi's `Artikelnummer` is filled from the supplier article number, or left empty for Wawi to assign. *Decided in D23 (26.10.2026):* the column is left out, and the template matches on `Lieferanten-Artikelnummer`.
+- The remaining Exporter rules (units, currency, negative prices, number format, BOM) are in D23.

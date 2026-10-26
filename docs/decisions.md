@@ -279,6 +279,33 @@ Hard rule 4 says an error in an import-critical field blocks the row; this says 
 - **The same supplier article number twice in one file rejects every occurrence** (`identifier.duplicate`). Otherwise the later row would silently overwrite the earlier one in the same batch, and the code would be choosing which one is right.
 - **Test literals (D16):** 8 real Kaiser and JUNG identifiers in `tests/fixtures/identifier_literals.toml`: 6 part numbers and 2 GTINs, each with its source file, version, SHA-256, cell and stored cell type. They were typed by the author in Excel and checked against the cells in each workbook's XML, a different mechanism from both Excel and the reader (global rule 1).
 
+## 26.10.2026: Plan session 5
+
+**D23. The Ameise Exporter (#10): what an Article Record becomes in the CSV.**
+The Exporter translates stored Article Records into the file `docs/ameise-format.md` describes; it never changes a record. Settled with the author before the golden file was written.
+- **File:** UTF-8 without a BOM, `;` as delimiter, a header row, CRLF line endings. A value is quoted with `"` only when it holds a `;`, a `"` or a line break, and a `"` inside it is doubled. The import template has to be switched from its default `windows-1252` to UTF-8 (D19).
+  - Alternative: windows-1252, which needs no template change.
+  - Reason: UTF-8 is what the spike saw read correctly, umlauts included, and windows-1252 can't hold every character a product name may contain. Whether the spike's file had a BOM isn't recorded, so that Ameise reads UTF-8 without one is UNCONFIRMED.
+- **Columns, in this order:** `Artikelnummer (Lieferant)`, `HAN`, `GTIN`, `Hersteller`, `Artikelname`, `Netto-EK`, `Verkaufseinheit`, `Artikelgewicht`. The headers are the Wawi field names, so Ameise pre-maps them. Records are written in order of supplier article number.
+- **No `Artikelnummer` column.** The template matches existing articles on `Lieferanten-Artikelnummer` against its default supplier, and a new article gets Wawi's next number.
+  - Alternative: fill `Artikelnummer` from the supplier article number, the key the spike used.
+  - Reason: Wawi's Artikelnummer is the retailer's own number, not the pipeline's to set, and two Suppliers can use the same article number. Neither way is proven, since no row was imported (D19).
+- **Numbers:** price and weight are written in plain fixed-point notation with a decimal comma and no thousands separator, never rounded: `5E-7` → `0,0000005`, `1E+16` → `10000000000000000`, a weight of `0.004` → `0,004`.
+- **A missing weight is written as an empty cell, and the row is still exported.** Ameise turns the empty cell into 0 (D19), so the Exporter logs a stage event for each such row that says so (`weight.empty_becomes_zero`). The value stays missing in the Article Record and in the log; the CSV can't carry "missing".
+  - Alternative: hold the row back from the export.
+  - Reason: weight is not import-critical (D22), and holding rows back would drop about 676 of V0926's articles over it.
+  - A weight in any unit other than `kg` is a Rejection at export (`weight.unit`). That `Artikelgewicht` is in kg is UNCONFIRMED (`docs/ameise-format.md`), and no conversion is defined yet.
+- **A missing price is handled the same way** (`price.empty_may_become_zero`). Whether Ameise turns an empty `Netto-EK` into 0 is UNCONFIRMED, and the event's rule name says so.
+- **Units go through an explicit table in the Exporter:** `Stck` → `Stk`, Wawi's default unit. The record keeps `Stck` (D20). A unit not in the table is written as it stands and counted in the export's stage event; Ameise adds a unit it doesn't know.
+  - Reason: exporting `Stck` as it stands would create a second unit beside `Stk` in Wawi. Translating into the target's vocabulary is the Exporter's job (D8 amendment).
+- **Currency:** Ameise has no currency field, so the Exporter is told the currency its prices must be in (EUR for A). A record whose price has a missing or different currency is a Rejection at export (`currency.mismatch`). A record with no price is exported whatever its currency.
+  - Reason: a foreign price would otherwise reach Wawi as a euro price, with no trace in the file.
+- **A negative price is a Rejection at export** (`price.negative`). Normalisation lets it pass (D22), but as a purchase price it has no meaning. `-0` is written as `0`. Whether a price of 0 should be held back too is open.
+- **A Rejection at export** is logged as a `reject` stage event, one per failing field, like those from normalisation, with the supplier article number and the field's source. The record stays in the store; only the file leaves it out.
+- **The `export` stage event** records the file, its SHA-256, the rows written and rejected, the rows written with an empty weight or price, and the units written as they stand.
+- **Export validation** reads the written file back with its own checks, not the Exporter's formatting code (global rule 1): encoding and no BOM, the header, CRLF, the field count of each row, a non-empty `Artikelnummer (Lieferant)` and `Artikelname`, numbers as digits with an optional decimal comma, GTIN digits, length and check digit, no supplier article number twice.
+- **Golden file:** `tests/fixtures/ameise_golden.csv`, written by hand by the agent from this decision and `docs/ameise-format.md`, with the author's go-ahead (26.10.2026). It is never regenerated from Exporter output (D16).
+
 ## Open: next session
 
 Next work: see open GitHub issues.
