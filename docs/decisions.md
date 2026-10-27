@@ -380,6 +380,24 @@ Ruled by the author on 27.10.2026, before the generator was written.
 - **Weights are in kg only, in one column.** Kaiser keeps gram weights with a separate unit column, but the Exporter rejects any unit other than kg (D23), so gram weights would remove whole rows over a conversion nobody has defined. The results report names gram weights as unplanted.
 - **The output is reproducible byte for byte.** The workbook is written as raw SpreadsheetML (as the WAGO fixture is), stored without compression and with fixed timestamps, so its SHA-256 depends only on the seed and the generator. The seed and that SHA-256 are committed as B's pin (D24); the workbook and both ground-truth files stay in `input/`.
 
+## 27.10.2026: Plan session 7
+
+**D28. The Groq adapter (#14): model, client, call parameters and recordings.**
+Ruled by the author on 27.10.2026, before the adapter was written.
+- **Model: `openai/gpt-oss-20b`, pinned by that ID.** Groq's structured-outputs docs (read 27.10.2026) list it for strict JSON-schema output. A larger model (e.g. `openai/gpt-oss-120b`) is compared on the eval once B's proposals can be measured; changing the pin means re-recording.
+  - Alternative: start with `openai/gpt-oss-120b`.
+  - Reason: start small and let the eval decide whether a larger model earns its cost.
+- **Client: the standard library's `urllib`, not the `groq` SDK.** The adapter takes a transport (request in; status, headers, body bytes out), so tests replay recorded HTTP responses byte for byte and no dependency is added.
+  - Alternative: the `groq` SDK.
+  - Reason: tests would mock the SDK's internals instead of the responses Groq sent.
+- **Every call:** the pinned model, temperature 0, a fixed seed, `reasoning_effort` pinned to `medium` (gpt-oss is a reasoning model; `medium` is Groq's default, pinned so a change is a decision), `response_format` of type `json_schema` with `strict: true`, a timeout. **No retries:** one call is one log event, and a failure is reported, not repeated.
+- **The response is validated locally against the same schema** (`jsonschema`, a new dependency), even under strict mode. The adapter never passes on an object that doesn't match its schema.
+- **Four outcomes, each its own result:** a valid object; a schema violation (Groq's HTTP 400 "Generated JSON does not match the expected schema", or JSON that fails local validation); a refusal or empty response, with Groq's `finish_reason` kept so the cause can be read; any other HTTP error, with its status.
+- **Every call is logged, failures included,** as one `llm_call` stage event: model ID, prompt version, outcome, HTTP status, finish reason, token usage and the request's SHA-256. The API key and the prompt and response text are never logged. A call outside an open batch is refused, so no call goes unlogged.
+- **The key is read from `GROQ_API_KEY`;** a gitignored `.env` at the repo root holds it locally and is filled in by hand. The committed `.claude/settings.json` denies the agent reading, editing or writing `.env` files, through its file tools and through the common shell readers; the patterns don't cover every command (a script can still read the file, which is how the recording script gets the key).
+- **Recordings:** one real response each, recorded by `scripts/record_groq.py` into `tests/fixtures/groq/`: valid; schema violation (best-effort mode, `strict: false`, with a prompt that pulls against the schema); refusal or empty (a very small `max_completion_tokens`); HTTP error (a deliberately invalid key, giving 401). The prompts use only synthetic values (D17); a recording keeps status, a few response headers and the body, never request headers. A test fails when a recording names a model other than the pin, so a pin change forces a re-recording. The re-recording steps are in `tests/fixtures/groq/README.md`.
+- **Rule 2's import check:** the LLM side of the package is a named set of modules (`llm.py` for now). No other module imports a network module or `stammdaten.llm`, directly or through another package module.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
