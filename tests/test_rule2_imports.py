@@ -1,6 +1,8 @@
-"""Rule 2's import check (D16, D28): the LLM side of the package is a named set
-of modules, and no other module reaches it, directly or through another package
-module. The network check in test_pipeline.py covers every module outside it."""
+"""Rule 2's source-level guards (D16, D24, D28): the LLM side of the package is
+a named set of modules, and no other module reaches it, directly or through
+another package module, imports by name at run time, or imports a network
+module. The full run with sockets disabled stays in test_pipeline.py: it checks
+the run, not the source."""
 
 import ast
 from pathlib import Path
@@ -119,3 +121,16 @@ def test_no_deterministic_module_imports_by_name_at_run_time(name):
     tree = ast.parse(source)
     assert "importlib" not in imports_of(source, name, False, {"importlib"})
     assert not any(isinstance(node, ast.Name) and node.id == "__import__" for node in ast.walk(tree))
+
+
+NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp", "groq", "openai", "anthropic"}
+
+
+@pytest.mark.parametrize("name", DETERMINISTIC)
+def test_no_deterministic_module_imports_a_network_or_llm_module(name):
+    tree = ast.parse(MODULES[name].read_text(encoding="utf-8"))
+    imported = {alias.name.split(".")[0] for node in ast.walk(tree)
+                if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module.split(".")[0] for node in ast.walk(tree)
+                 if isinstance(node, ast.ImportFrom) and node.module}
+    assert imported & NETWORK_MODULES == set()

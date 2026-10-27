@@ -6,7 +6,6 @@ and the row rules in build_wago_fixture.py), and identifiers from A's ground
 truth, never from reader output. Fixture row r holds ground-truth row r - 1.
 """
 
-import ast
 import csv
 import hashlib
 import sqlite3
@@ -166,21 +165,6 @@ def test_reading_outside_an_open_batch_is_refused():
     store = Store(sqlite3.connect(":memory:"))
     with pytest.raises(RuntimeError):
         read_xlsx(FIXTURE, store)
-
-
-# --- criterion 5: no network
-
-
-NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "requests", "httpx", "groq"}
-
-
-def test_reader_imports_no_network_module():
-    tree = ast.parse(Path(reader.__file__).read_text(encoding="utf-8"))
-    imported = {alias.name.split(".")[0] for node in ast.walk(tree)
-                if isinstance(node, ast.Import) for alias in node.names}
-    imported |= {node.module.split(".")[0] for node in ast.walk(tree)
-                 if isinstance(node, ast.ImportFrom) and node.module}
-    assert imported & NETWORK_MODULES == set()
 
 
 # --- edges outside the fixture: synthetic workbooks built here
