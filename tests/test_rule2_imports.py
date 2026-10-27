@@ -126,11 +126,35 @@ def test_no_deterministic_module_imports_by_name_at_run_time(name):
 NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp", "groq", "openai", "anthropic"}
 
 
-@pytest.mark.parametrize("name", DETERMINISTIC)
-def test_no_deterministic_module_imports_a_network_or_llm_module(name):
-    tree = ast.parse(MODULES[name].read_text(encoding="utf-8"))
+def network_imports(source: str) -> set[str]:
+    tree = ast.parse(source)
     imported = {alias.name.split(".")[0] for node in ast.walk(tree)
                 if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module.split(".")[0] for node in ast.walk(tree)
                  if isinstance(node, ast.ImportFrom) and node.module}
-    assert imported & NETWORK_MODULES == set()
+    return imported & NETWORK_MODULES
+
+
+# the network scan finds every form of import, so a pass is not vacuous
+
+
+@pytest.mark.parametrize("source", [
+    "import socket",
+    "import urllib.request",
+    "import json, ssl",
+    "import httpx as client",
+    "from http import client",
+    "from urllib.request import urlopen",
+    "def later():\n    import groq\n",
+])
+def test_the_network_scan_finds_a_network_import(source):
+    assert network_imports(source)
+
+
+def test_the_network_scan_does_not_find_an_import_that_is_not_there():
+    assert network_imports("import json\nfrom stammdaten import store\nfrom . import reader") == set()
+
+
+@pytest.mark.parametrize("name", DETERMINISTIC)
+def test_no_deterministic_module_imports_a_network_or_llm_module(name):
+    assert network_imports(MODULES[name].read_text(encoding="utf-8")) == set()
