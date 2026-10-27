@@ -7,6 +7,8 @@ from hypothesis import strategies as st
 
 from stammdaten.validate import check_gtin, check_identifier, gtin_check_digit
 
+from mess_tags import mess
+
 LITERALS = tomllib.loads(
     (Path(__file__).parent / "fixtures" / "identifier_literals.toml").read_text(encoding="utf-8")
 )["literal"]
@@ -47,16 +49,19 @@ def test_leading_zeros_never_change_the_check_digit(body, zeros):
     ("036000291452", "s", None),
     ("00012345600012", "s", None),
     ("2000000000015", "s", None),
-    ("2000000000016", "s", "gtin.check_digit"),
+    mess("gtin.check_digit", "2000000000016", "s", "gtin.check_digit"),
     ("4006381333932", "s", "gtin.check_digit"),
     ("12345678901", "s", "gtin.length"),  # 11 digits
     ("400638133393100", "s", "gtin.length"),  # 15 digits
     ("4.00638E+12", "s", "gtin.not_digits"),  # scientific notation as text
+    mess("gtin.scientific_text", "2,01234E+12", "s", "gtin.not_digits"),  # as German Excel writes it
     ("4006381333931 ", "s", "gtin.not_digits"),  # verbatim: whitespace is not stripped
     ("4006-381333931", "s", "gtin.not_digits"),
     ("４００６３８１３３３９３１", "s", "gtin.not_digits"),  # full-width digits
-    (4006381333931, "n", "identifier.number_cell"),  # D22: no conversion to text
+    mess("gtin.number_cell", 4006381333931, "n", "identifier.number_cell"),  # D22: no conversion to text
     (4.006381333931e12, "n", "identifier.number_cell"),
+    mess("gtin.number_cell_lost_zero", 212345678909, "n", "identifier.number_cell"),  # 0212345678909
+    mess("gtin.scientific_number", 2.01234e12, "n", "identifier.number_cell"),  # digits already lost
 ])
 def test_check_gtin(value, cell_type, rule):
     assert check_gtin(value, cell_type) == rule
@@ -75,13 +80,17 @@ def test_real_gtins(lit):
 
 
 @pytest.mark.parametrize("value, cell_type, rule", [
-    ("2000-115", "s", None),
+    mess("part_number.dash", "2000-115", "s", None),
+    mess("part_number.dots", "3100.12.040", "s", None),
+    mess("part_number.slash", "77/4K", "s", None),
+    mess("part_number.space", "C 205.10.07", "s", None),
+    mess("part_number.leading_zero", "0815B", "s", None),
     ("2000-2258/099-000", "s", None),
     ("A 1.2/3-4", "s", None),
     (" 12-3", "s", None),  # verbatim: whitespace is the source's, not ours to strip
     ("   ", "s", "identifier.blank"),
     ("\t", "s", "identifier.blank"),
-    (10100, "n", "identifier.number_cell"),
+    mess("part_number.number_cell", 10100, "n", "identifier.number_cell"),
     (134.28, "n", "identifier.number_cell"),
 ])
 def test_check_identifier(value, cell_type, rule):
