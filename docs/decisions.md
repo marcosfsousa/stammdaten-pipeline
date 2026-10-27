@@ -345,6 +345,17 @@ Ruled by the author on 26.10.2026, before the metric functions were written. Eve
   - Reason: skipping a Supplier with no input would let the 100 % gate pass on nothing.
 - **The eval stays manual** (D16). CI runs the tests of the metric functions and of the exit code on the WAGO fixture, never the eval on V0926.
 
+## 27.10.2026: Hour-10 review
+
+**D26. The plan continues unchanged after the hour-10 review.**
+Ruled by the author on 27.10.2026. The evidence is in the timelog's review summary.
+- **No cut.** 10.0 h logged, 5 plan sessions finished and session 6 in progress, so slip is 0. The tripwire (D16) passed: WAGO → Ameise CSV ran end to end at 9.25 h. The cut order stays as it is for the hour-20 review.
+- **The Groq model and its ID are chosen in session 7 (#14), not now.** A project API key exists. The choice is made with the issue's full context.
+- **What B does with the reader's known limits (D21)** is decided at the start of #13. B either plants no date or formula-without-cached-result cells, or #13 widens the reader.
+- **The timelog stays as it is:** one row per sitting, with its start time and its breaks.
+  - Alternative: record start, end and every break for each sitting.
+  - Reason: the current rows already carry the hours that slip is computed from.
+
 ## Open: next session
 
 Next work: see open GitHub issues.

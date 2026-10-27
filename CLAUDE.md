@@ -6,7 +6,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Start of every session
 
-1. Read `docs/decisions.md` for D1–D25 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
+1. Read `docs/decisions.md` for D1–D26 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
 2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
 3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
 
@@ -22,13 +22,15 @@ Plan session 5 is done (26.10.2026), and with it the hour-10 checkpoint: WAGO �
 
 Plan session 6 is in progress (26.10.2026). #12 is done (PR #35): D25 (the eval's rules), the metric functions in `src/stammdaten/eval/metrics.py` (`mapping_accuracy` with `assignments`, `field_accuracy_by_kind`, `review_share`, `corrected_by_band`), the harness in `src/stammdaten/eval/harness.py` and `python -m stammdaten eval`. An eval run uses a fresh store in `out/eval/<timestamp>/`, writes `results.json` with the commit, and exits 1 below 100 % identifier exact match, on a refused run or a missing input; it refuses a workdir that already holds a store. A's baseline is in `docs/eval-baseline.md` (commit 544eac8): every measurable metric at 100 %, mapping accuracy 100 % by construction, Value Review share and corrections per Confidence band not measured until #17 and #15. The first eval run found a typo in A's ground truth, which the author corrected.
 
-**Next: the hour-10 review first** (D18: 10.0 h logged at the end of the last sitting), with its decisions in `docs/decisions.md`. **Then #13 (generator B)**, the rest of plan session 6, unblocked. What it needs:
+The hour-10 review is done (27.10.2026, D26): the plan continues unchanged, with no cut; slip 0 at 10.0 h logged. The Groq model and its ID are chosen in #14, not before.
+
+**Next: #13 (generator B)**, the rest of plan session 6, unblocked. What it needs:
 
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.
 - **The log.** Stage events in run order: `hash_check` (file, SHA-256, expected, match; a second one with `match: false` if the bytes read differ from the pin), `read` (file, SHA-256, sheet, headers, rows), `mapping` (version, who confirmed it, when), `reject` (file, sheet, row, field, rule, column, raw value), `normalise` (rows, accepted, rejected), `export_reject`, `export_warning`, `export` (file, SHA-256, counts; it names the `.tmp` file), `export_check` (final file, problems), `run` (read, accepted, rejected, written, rejected at export). The weeks 3–4 log report (item 6) reads these.
 - **The eval.** B joins `SUPPLIERS` in `harness.py` when it has an input, a pin, a confirmed mapping and a ground truth (#13 makes the file and ground truth; #16 the mapping; #18 the run). Field accuracy compares exact strings (D25), so B's ground truth must be written as the records hold values: weights with 3 decimals, prices as `str(Decimal)`.
 - **For #13:** the 8 Kaiser and JUNG literals in `tests/fixtures/identifier_literals.toml` are the real values allowed in tests (D16). `validate.py` holds the identifier and GTIN checks that B's planted mess has to be linked to.
-- **Known limits (D21).** A formula with no cached result reads as empty; one date or stray cell refuses the whole file. Both wait for Supplier B (#13). A run that accepts 0 rows writes a header-only CSV that replaces an earlier one (PR #33 review, left as is).
+- **Known limits (D21).** A formula with no cached result reads as empty; one date or stray cell refuses the whole file. Both wait for Supplier B (#13): at its start, decide whether B plants no such cells or #13 widens the reader (D26). A run that accepts 0 rows writes a header-only CSV that replaces an earlier one (PR #33 review, left as is).
 
 This machine has a JTL-Wawi 2.1.3 test instance (company database `eazybusiness`, synthetic data only). Its Windows services are set to start automatically (checked 19.10.2026): the two JTL.MessageBroker (EventBus) services, JTL-ServiceBridge, SQL Server (JTLWAWI) and its CEIP telemetry service. Set them to manual start. A reference copy of V0926 is kept outside the clone, at `C:\Users\Work\Documents\stammdaten-reference\` (README setup step 3); `python scripts/fetch_v0926.py --from <that path>\EURO-Preisliste-202620-V0926.xlsx` loads it if WAGO's download changes or disappears. The same folder holds the JUNG and Kaiser files the test literals were typed from; their SHA-256 values are in `tests/fixtures/identifier_literals.toml`.
 
