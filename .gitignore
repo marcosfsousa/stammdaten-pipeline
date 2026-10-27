@@ -5,6 +5,10 @@
 input/
 out/
 
+# Secrets: the Groq API key, filled in by hand, never committed (D28)
+.env
+.env.*
+
 # Internal time tracking, local only (D18)
 docs/timelog.md
 

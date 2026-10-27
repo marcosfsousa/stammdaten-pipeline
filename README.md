@@ -44,6 +44,8 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
    With V0926 in `input/`, this includes the check that A's identifiers come out at 100 % against the ground truth.
 
+7. Only for calls to Groq: put the API key in a `.env` file at the repo root (`GROQ_API_KEY=...`; the file is gitignored). So far only `scripts/record_groq.py` reads it. The tests don't need it: they replay responses recorded once from the pinned model. When the pinned model changes, re-record them as described in `tests/fixtures/groq/README.md` (D28).
+
 ## Run
 
 ```sh

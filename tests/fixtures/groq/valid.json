@@ -1,0 +1,80 @@
+{
+  "case": "valid",
+  "model": "openai/gpt-oss-20b",
+  "recorded_at": "2026-10-27T13:59:46+00:00",
+  "request": {
+    "sha256": "bfa52c894bdca87543090dbf15e95f50c76ce26e0467a7c8911b5dca06b04659",
+    "body": {
+      "messages": [
+        {
+          "content": "You map the column headers of a supplier's price list to the fields of an article record. Fields: supplier_article_number, manufacturer_part_number, gtin, manufacturer, name, net_purchase_price, currency, unit, weight, weight_unit. Use 'none' for a column that fits no field.",
+          "role": "system"
+        },
+        {
+          "content": "Column headers: [\"Art.-Nr.\", \"Hersteller\", \"Herst.-Nr.\", \"EAN\", \"EAN Karton\", \"Kurztext\", \"Preis\", \"Preismenge\", \"Währung\", \"ME\", \"Gewicht kg\", \"Warengruppe\"]",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reasoning_effort": "medium",
+      "response_format": {
+        "json_schema": {
+          "name": "response",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "mappings": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "enum": [
+                        "supplier_article_number",
+                        "manufacturer_part_number",
+                        "gtin",
+                        "manufacturer",
+                        "name",
+                        "net_purchase_price",
+                        "currency",
+                        "unit",
+                        "weight",
+                        "weight_unit",
+                        "none"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "field"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "mappings"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "seed": 14,
+      "temperature": 0
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-request-id": "req_01m5ythv4qekqr5zn8h7fcv72g"
+    },
+    "body": "{\"id\":\"chatcmpl-4ce27c3a-c125-45d3-be41-c82cd8137f1f\",\"object\":\"chat.completion\",\"created\":1793109586,\"model\":\"openai/gpt-oss-20b\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"mappings\\\":[{\\\"column\\\":\\\"Art.-Nr.\\\",\\\"field\\\":\\\"supplier_article_number\\\"},{\\\"column\\\":\\\"Hersteller\\\",\\\"field\\\":\\\"manufacturer\\\"},{\\\"column\\\":\\\"Herst.-Nr.\\\",\\\"field\\\":\\\"manufacturer_part_number\\\"},{\\\"column\\\":\\\"EAN\\\",\\\"field\\\":\\\"gtin\\\"},{\\\"column\\\":\\\"EAN Karton\\\",\\\"field\\\":\\\"none\\\"},{\\\"column\\\":\\\"Kurztext\\\",\\\"field\\\":\\\"name\\\"},{\\\"column\\\":\\\"Preis\\\",\\\"field\\\":\\\"net_purchase_price\\\"},{\\\"column\\\":\\\"Preismenge\\\",\\\"field\\\":\\\"none\\\"},{\\\"column\\\":\\\"Währung\\\",\\\"field\\\":\\\"currency\\\"},{\\\"column\\\":\\\"ME\\\",\\\"field\\\":\\\"unit\\\"},{\\\"column\\\":\\\"Gewicht kg\\\",\\\"field\\\":\\\"weight\\\"},{\\\"column\\\":\\\"Warengruppe\\\",\\\"field\\\":\\\"none\\\"}]}\",\"reasoning\":\"We need to map each column header to one of the fields: supplier_article_number, manufacturer_part_number, gtin, manufacturer, name, net_purchase_price, currency, unit, weight, weight_unit. Use 'none' if no match.\\n\\nWe need to produce JSON with structure: {\\\"mappings\\\":[{column:\\\"...\\\", field:\\\"...\\\"}...]}.\\n\\nCheck schema: \\\"mappings\\\" is array of items, each item has \\\"column\\\" string and \\\"field\\\" enum. Must include all fields? The schema says required: [\\\"mappings\\\"]. Each item must have column and field. No requirement to include all possible fields. Just map each column header.\\n\\nLet's map:\\n\\nHeaders:\\n\\n1. \\\"Art.-Nr.\\\" -\\u003e likely supplier_article_number (article number from supplier). So field: supplier_article_number.\\n\\n2. \\\"Hersteller\\\" -\\u003e manufacturer. So field: manufacturer.\\n\\n3. \\\"Herst.-Nr.\\\" -\\u003e manufacturer_part_number. So field: manufacturer_part_number.\\n\\n4. \\\"EAN\\\" -\\u003e gtin. So field: gtin.\\n\\n5. \\\"EAN Karton\\\" -\\u003e maybe EAN for carton, but still GTIN? Could be a separate GTIN for carton. But we only have one gtin field. Could map to gtin? But we already used EAN. Maybe this is a separate field but we don't have. So use 'none'.\\n\\n6. \\\"Kurztext\\\" -\\u003e name (short text). So field: name.\\n\\n7. \\\"Preis\\\" -\\u003e net_purchase_price. So field: net_purchase_price.\\n\\n8. \\\"Preismenge\\\" -\\u003e unit? Actually price quantity? Might be unit quantity for price. Could map to unit. But unit field is measurement unit like kg, piece. Preismenge is quantity for price. Might be unit. So field: unit.\\n\\n9. \\\"Währung\\\" -\\u003e currency. So field: currency.\\n\\n10. \\\"ME\\\" -\\u003e unit (measurement unit). So field: unit. But we already used unit for Preismenge. We could map ME to unit. But we can't have duplicate mapping? It's okay to map multiple columns to same field. But maybe better to map Preismenge to unit? Actually Preismenge is quantity for price, maybe \\\"unit\\\" is measurement unit. ME stands for \\\"Mengeneinheit\\\" (unit of measure). So ME -\\u003e unit. Preismenge -\\u003e maybe quantity for price, but we don't have a field for that. So maybe Preismenge -\\u003e none. But we can map Preismenge to unit? But that would duplicate. We can map Preismenge to none. Let's decide: Preismenge -\\u003e none. ME -\\u003e unit.\\n\\n11. \\\"Gewicht kg\\\" -\\u003e weight. So field: weight.\\n\\n12. \\\"Warengruppe\\\" -\\u003e maybe category, not in fields. So none.\\n\\nThus mapping list:\\n\\n- \\\"Art.-Nr.\\\" -\\u003e supplier_article_number\\n- \\\"Hersteller\\\" -\\u003e manufacturer\\n- \\\"Herst.-Nr.\\\" -\\u003e manufacturer_part_number\\n- \\\"EAN\\\" -\\u003e gtin\\n- \\\"EAN Karton\\\" -\\u003e none\\n- \\\"Kurztext\\\" -\\u003e name\\n- \\\"Preis\\\" -\\u003e net_purchase_price\\n- \\\"Preismenge\\\" -\\u003e none\\n- \\\"Währung\\\" -\\u003e currency\\n- \\\"ME\\\" -\\u003e unit\\n- \\\"Gewicht kg\\\" -\\u003e weight\\n- \\\"Warengruppe\\\" -\\u003e none\\n\\nCheck weight_unit: we didn't map any weight unit. We could map \\\"Gewicht kg\\\" to weight and weight_unit? But weight_unit field is separate. We could map \\\"Gewicht kg\\\" to weight and weight_unit? But we only have one mapping per column. We could map \\\"Gewicht kg\\\" to weight and weight_unit? Not possible. We could map \\\"Gewicht kg\\\" to weight and weight_unit? No. We could map \\\"Gewicht kg\\\" to weight and weight_unit? Not allowed. So weight_unit remains unmapped. That's fine.\\n\\nNow produce JSON. Ensure compact formatting. Let's produce:\\n\\n{\\\"mappings\\\":[{\\\"column\\\":\\\"Art.-Nr.\\\",\\\"field\\\":\\\"supplier_article_number\\\"},{\\\"column\\\":\\\"Hersteller\\\",\\\"field\\\":\\\"manufacturer\\\"},{\\\"column\\\":\\\"Herst.-Nr.\\\",\\\"field\\\":\\\"manufacturer_part_number\\\"},{\\\"column\\\":\\\"EAN\\\",\\\"field\\\":\\\"gtin\\\"},{\\\"column\\\":\\\"EAN Karton\\\",\\\"field\\\":\\\"none\\\"},{\\\"column\\\":\\\"Kurztext\\\",\\\"field\\\":\\\"name\\\"},{\\\"column\\\":\\\"Preis\\\",\\\"field\\\":\\\"net_purchase_price\\\"},{\\\"column\\\":\\\"Preismenge\\\",\\\"field\\\":\\\"none\\\"},{\\\"column\\\":\\\"Währung\\\",\\\"field\\\":\\\"currency\\\"},{\\\"column\\\":\\\"ME\\\",\\\"field\\\":\\\"unit\\\"},{\\\"column\\\":\\\"Gewicht kg\\\",\\\"field\\\":\\\"weight\\\"},{\\\"column\\\":\\\"Warengruppe\\\",\\\"field\\\":\\\"none\\\"}]}\\n\\nCheck JSON validity. Yes.\"},\"logprobs\":null,\"finish_reason\":\"stop\"}],\"usage\":{\"queue_time\":0.015426007,\"prompt_tokens\":346,\"prompt_time\":0.021186931,\"completion_tokens\":1080,\"completion_time\":1.316281272,\"total_tokens\":1426,\"total_time\":1.337468203,\"completion_tokens_details\":{\"reasoning_tokens\":943}},\"usage_breakdown\":null,\"system_fingerprint\":\"fp_9b8528b477\",\"x_groq\":{\"id\":\"req_01m5ythv4qekqr5zn8h7fcv72g\",\"seed\":14},\"service_tier\":\"on_demand\"}\n"
+  }
+}

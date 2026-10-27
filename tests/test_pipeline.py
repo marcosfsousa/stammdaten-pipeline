@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-import stammdaten
 from stammdaten import ameise, pipeline
 from stammdaten.eval.metrics import identifier_exact_match
 from stammdaten.pipeline import ExportInvalid, Pin, PinMismatch, load_pin, run
 from stammdaten.store import Store
 
+from test_rule2_imports import LLM_SIDE, MODULES
 from test_store import Ticker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -265,7 +265,8 @@ def test_an_unconfirmed_mapping_stops_the_run(store, tmp_path):
 
 
 NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp", "groq", "openai", "anthropic"}
-DETERMINISTIC = sorted((Path(stammdaten.__file__).parent).rglob("*.py"))
+# every module outside the named LLM side (D28)
+DETERMINISTIC = sorted(path for name, path in MODULES.items() if name not in LLM_SIDE)
 
 
 def test_the_package_has_modules_to_check():
