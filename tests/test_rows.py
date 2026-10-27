@@ -12,6 +12,7 @@ from stammdaten.record import FieldKind, FieldValue, Source
 from stammdaten.rows import Rejection, process_rows
 from stammdaten.store import Store
 
+from mess_tags import mess
 from test_store import Ticker
 
 ROOT = Path(__file__).parents[1]
@@ -183,6 +184,27 @@ def test_no_weight_means_no_weight_unit(confirmed):
     assert record.weight_unit.missing
 
 
+@pytest.mark.parametrize("header, field", [
+    mess("gtin.missing", "EAN", "gtin"),
+    mess("manufacturer_part_number.missing", "HAN", "manufacturer_part_number"),
+    mess("manufacturer.missing", "Hersteller", "manufacturer"),
+])
+def test_a_gap_in_a_field_that_is_not_import_critical_stays_missing(store, header, field):
+    # D22, rule 3: the row is accepted, and only the field whose cell is absent is empty.
+    fields = entries(manufacturer_part_number=Column("HAN"), manufacturer=Column("Hersteller"))
+    version = store.save_mapping(SupplierMapping(supplier=SUPPLIER, fields=fields,
+                                                 headers=HEADERS + ("HAN", "Hersteller")))
+    store.confirm_mapping(SUPPLIER, version, by="Tester")
+    store.open_batch("tester")
+    cells = dict(raw().cells)
+    cells["HAN"] = RawCell("H-1", "s", Source(FILE, SHEET, "G", 2))
+    cells["Hersteller"] = RawCell("Maker GmbH", "s", Source(FILE, SHEET, "H", 2))
+    del cells[header]
+    (record,) = process_rows(store, SUPPLIER, [RawRow(FILE, SHEET, 2, cells)]).accepted
+    for f in ("gtin", "manufacturer_part_number", "manufacturer"):
+        assert getattr(record, f).missing == (f == field)
+
+
 def test_a_mapped_missing_manufacturer_part_number_is_flagged(store):
     confirm(store, manufacturer_part_number=Missing())
     store.open_batch("tester")
@@ -200,7 +222,7 @@ def test_a_mapped_missing_manufacturer_part_number_is_flagged(store):
     ({"Nr": ("#N/A", "e")}, "supplier_article_number", "identifier.missing"),
     ({"EAN": ("2000000000016", "s")}, "gtin", "gtin.check_digit"),
     ({"EAN": (4006381333931, "n")}, "gtin", "identifier.number_cell"),
-    ({"Text": (None, None)}, "name", "name.missing"),
+    mess("name.missing", {"Text": (None, None)}, "name", "name.missing"),
     ({"Text": ("#N/A", "e")}, "name", "name.missing"),
     ({"Preis": ("12,50", "s")}, "net_purchase_price", "price.unreadable"),
     ({"PE": ("3", "s")}, "net_purchase_price", "price.inexact"),

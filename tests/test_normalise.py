@@ -4,6 +4,8 @@ import pytest
 
 from stammdaten.normalise import normalise_price, normalise_text, normalise_weight
 
+from mess_tags import mess
+
 # A cell is (value, cell_type) as the reader gives it; (None, None) is an absent cell.
 ABSENT = (None, None)
 
@@ -24,6 +26,7 @@ ABSENT = (None, None)
     ("150", "s", "150.000"),
     (" 375 ", "s", "375.000"),
     ("0.0045", "s", "0.005"),
+    mess("weight.text", "0.25", "s", "0.250"),
 ])
 def test_weight(value, cell_type, expected):
     result = normalise_weight(value, cell_type)
@@ -32,7 +35,7 @@ def test_weight(value, cell_type, expected):
 
 
 @pytest.mark.parametrize("value, cell_type", [
-    ABSENT,
+    mess("weight.missing", *ABSENT),
     ("#N/A", "e"),  # D22: an error cell is missing, never text
     ("abc", "s"),  # D20: text with no number in it counts as empty
     ("1,5", "s"),
@@ -57,7 +60,8 @@ def test_weight_missing(value, cell_type):
     ((5, "n"), ("1", "s"), "5"),
     (("7.5", "s"), (1, "n"), "7.5"),
     ((0.1, "n"), ("1", "s"), "0.1"),  # from repr, not 0.1000000000000000055…
-    ((1500, "n"), ("100", "s"), "15"),
+    mess("price.pack_unit", (1500, "n"), ("100", "s"), "15"),
+    ((123.4, "n"), (10, "n"), "12.34"),
     ((1500, "n"), (1.0, "n"), "1500"),  # not 1.50E+3
     ((1, "n"), ("8", "s"), "0.125"),
 ])
@@ -68,7 +72,7 @@ def test_price(price, per, expected):
 
 
 @pytest.mark.parametrize("price, per", [
-    (ABSENT, ("100", "s")),
+    mess("price.missing", ABSENT, ("100", "s")),
     (("#N/A", "e"), ("100", "s")),
     (ABSENT, ABSENT),
     (("   ", "s"), ("100", "s")),  # D22: whitespace only is missing
@@ -80,7 +84,7 @@ def test_price_missing_stays_missing(price, per):
 @pytest.mark.parametrize("price, per, rule", [
     ((10, "n"), ("3", "s"), "price.inexact"),  # D22: no rounding rule
     ((1, "n"), (7, "n"), "price.inexact"),
-    (("12,50", "s"), ("1", "s"), "price.unreadable"),
+    mess("price.decimal_comma", ("12,50", "s"), ("1", "s"), "price.unreadable"),
     (("NaN", "s"), ("1", "s"), "price.unreadable"),
     (("abc", "s"), ("1", "s"), "price.unreadable"),
     ((12.34, "n"), ("0", "s"), "price.per_invalid"),
@@ -103,6 +107,7 @@ def test_price_rejected(price, per, rule):
     ("Verbindungsklemme", "s", "Verbindungsklemme"),
     (" Klemme  2-polig ", "s", " Klemme  2-polig "),  # verbatim, not tidied
     ("Stck", "s", "Stck"),
+    mess("unit.variant", "St.", "s", "St."),
     (12345, "n", "12345"),  # a number in a text field: its shortest decimal
     (1.5, "n", "1.5"),
     ("   ", "s", None),

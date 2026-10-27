@@ -28,7 +28,15 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
    It finds the download link on WAGO's page, checks the file name and SHA-256 against the pin, and only then places the file. On a mismatch it stops and places nothing; a file already in `input/` that fails the pin is moved aside to `…V0926.mismatch.xlsx`. Either way, A's ground truth has to be re-checked against the new file first (D16). If WAGO no longer offers V0926, load your copy from step 3 instead: `python scripts/fetch_v0926.py --from <path>\EURO-Preisliste-202620-V0926.xlsx`.
 
-5. Run the tests:
+5. Generate the synthetic Supplier B into `input/supplier_b/`:
+
+   ```sh
+   python -m stammdaten.eval.generator_b
+   ```
+
+   It writes the price list, its ground truth, the rows the rules should reject and the list of planted mess (D27). The same seed always gives the same file; its SHA-256 is pinned in `src/stammdaten/eval/ground_truth/supplier_b.source.toml`.
+
+6. Run the tests:
 
    ```sh
    pytest

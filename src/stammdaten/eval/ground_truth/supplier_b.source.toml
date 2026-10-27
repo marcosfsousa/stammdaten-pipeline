@@ -1,0 +1,9 @@
+# Pin for Supplier B (#13, D24, D27). B is generated, not fetched: the workbook,
+# its ground truth and its expected Rejections come from
+#   python -m stammdaten.eval.generator_b --seed 13
+# into input/supplier_b/, none of it committed. The workbook's bytes depend only
+# on the seed and the generator, so this SHA-256 holds on any machine; a test
+# fails if the generator stops producing it. Change the generator, then the pin.
+file = "B-Preisliste-seed13.xlsx"
+sha256 = "cdea90301b2f9d9a70135840c3f2bfe937504c861cfaf32925e4b2f7c05a1866"
+seed = 13
