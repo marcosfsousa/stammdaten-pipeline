@@ -356,6 +356,30 @@ Ruled by the author on 27.10.2026. The evidence is in the timelog's review summa
   - Alternative: record start, end and every break for each sitting.
   - Reason: the current rows already carry the hours that slip is computed from.
 
+## 27.10.2026: Plan session 6
+
+**D27. Supplier B (#13): what the generator plants, and what its ground truth says.**
+Ruled by the author on 27.10.2026, before the generator was written.
+- **No date and no formula cells in B, and no header block above row 1.** The reader stays as it is (D21, D26). Kaiser and JUNG need no dates. Gira was the file with dates, and it isn't a model for B. JUNG's 4-row header block is left out as well. The results report names all three as mess B does not plant.
+  - Alternative: widen the reader in #13.
+  - Reason: it is a change on the critical path for a quirk the models for B don't have, inside a session with 1.25 h left.
+- **The ground truth holds only the rows that should reach the export.** A second file, `expected_rejections.csv`, lists each row the rules should reject, with the field and rule. Under D11 and D22 the following are Rejections:
+  - an EAN in a number cell, including a number cell in scientific notation;
+  - scientific notation as text;
+  - a wrong check digit;
+  - a decimal-comma price as text;
+  - a missing name.
+
+  D22 is not changed.
+  - Alternative: one ground truth with every row.
+  - Reason: identifier exact match counts a ground-truth row with no output as a miss (D25), so rows the rules reject on purpose would fail the eval's 100 % gate. Scoring the expected Rejections is #18's job.
+  - Alternative: accept decimal-comma prices through a decimal separator in the Supplier Mapping.
+  - Reason not to: it changes `normalise.py`, a critical-path module, and B can carry the case as a Rejection until a Supplier needs it.
+- **GTIN prefixes:** 20–29 on most rows, as D9 says. Some EANs stored as numbers get the prefix 02, which is also GS1 restricted circulation. As a number, such an EAN loses its leading zero. That is the case #17 repairs, and a prefix 2… alone could never produce it. Until #17, those rows are expected Rejections like any other EAN in a number cell.
+- **Prices in the ground truth are the true price per unit, in its shortest plain form.** The generator computes it from its own integer cents, not by repeating the normaliser's `Decimal` division. Where the pipeline writes the same value in another form (`12.50` for `12.5`), the eval reports a price miss. That is a finding about the normaliser, and only identifiers gate the eval (D25).
+- **Weights are in kg only, in one column.** Kaiser keeps gram weights with a separate unit column, but the Exporter rejects any unit other than kg (D23), so gram weights would remove whole rows over a conversion nobody has defined. The results report names gram weights as unplanted.
+- **The output is reproducible byte for byte.** The workbook is written as raw SpreadsheetML (as the WAGO fixture is), stored without compression and with fixed timestamps, so its SHA-256 depends only on the seed and the generator. The seed and that SHA-256 are committed as B's pin (D24); the workbook and both ground-truth files stay in `input/`.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
