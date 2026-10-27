@@ -1,0 +1,81 @@
+{
+  "case": "empty",
+  "model": "openai/gpt-oss-20b",
+  "recorded_at": "2026-10-27T14:01:35+00:00",
+  "request": {
+    "sha256": "b1e873a3c4fff42d31caa8a471923194d401647c489ba3b3361af60f1277a1f8",
+    "body": {
+      "max_completion_tokens": 16,
+      "messages": [
+        {
+          "content": "You map the column headers of a supplier's price list to the fields of an article record. Fields: supplier_article_number, manufacturer_part_number, gtin, manufacturer, name, net_purchase_price, currency, unit, weight, weight_unit. Use 'none' for a column that fits no field.",
+          "role": "system"
+        },
+        {
+          "content": "Column headers: [\"Art.-Nr.\", \"Hersteller\", \"Herst.-Nr.\", \"EAN\", \"EAN Karton\", \"Kurztext\", \"Preis\", \"Preismenge\", \"Währung\", \"ME\", \"Gewicht kg\", \"Warengruppe\"]",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reasoning_effort": "medium",
+      "response_format": {
+        "json_schema": {
+          "name": "response",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "mappings": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "enum": [
+                        "supplier_article_number",
+                        "manufacturer_part_number",
+                        "gtin",
+                        "manufacturer",
+                        "name",
+                        "net_purchase_price",
+                        "currency",
+                        "unit",
+                        "weight",
+                        "weight_unit",
+                        "none"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "field"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "mappings"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "seed": 14,
+      "temperature": 0
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-request-id": "req_01m5ytn6s3enetd1jtmht4eqef"
+    },
+    "body": "{\"error\":{\"message\":\"Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details.\",\"type\":\"invalid_request_error\",\"code\":\"json_validate_failed\",\"failed_generation\":\"\"}}\n"
+  }
+}
