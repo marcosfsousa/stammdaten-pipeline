@@ -128,13 +128,26 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
    - Alternative: one list shared by tests and generator.
    - Reason: a shared list lets a wrong entry confirm itself (global rule 1).
 3. **GTIN properties.** Hypothesis, for the GTIN functions only. One property: padding with leading zeros never changes the check digit, which is D11's premise.
+   - *Amended 27.10.2026 (#42), ruled by the author:* one exception, the Ameise Exporter. Its property: whatever the Exporter writes passes export validation. It was added by the PR #32 review fix (D23), whose defect's shape was "the Exporter writes a row its own export validation refuses". Three cases had that shape, and a fixed table covers only the cases someone thought of; the property covers the shape.
 4. **Ameise Exporter.** One golden file, written by hand from the documented format or from the spike's accepted import. It is never regenerated from Exporter output, and there is no snapshot-update flag.
 5. **Identifier exact match.** For A, a pytest on the ground truth holds it at 100 %. The eval run exits non-zero below 100 % for every Supplier.
 6. **Groq adapter.** Tested against real responses recorded once in session 7: a valid response, a schema violation, a refusal or empty response, and an HTTP error. Re-recorded by hand when the pinned model ID changes.
 7. **Bug fixes.** Every fix gets a regression test on the defect's shape (global rule 3).
 
+*Amended 27.10.2026 (#42), ruled by the author:* **a standard for whether a new test earns its place.**
+- A new test or parametrised case must cover an equivalence class, a boundary, a distinct behaviour or a known defect that the existing tests don't already cover.
+- Several cases in one class are justified when they protect different failure consequences, contracts or execution paths.
+- Before adding one, answer:
+  1. Which failure or regression does it prevent?
+  2. Which requirement, behaviour, class, boundary or known defect does it protect?
+  3. Is that already covered?
+  4. Does it add meaningful confidence?
+  5. Is this the lowest test level that can catch it?
+- Prefer parametrisation where inputs share one contract and one set of assertions.
+- The test count is never a target in either direction.
+
 **Mechanics:**
-- pytest, plus Hypothesis as above. No coverage target.
+- pytest, plus Hypothesis as above (item 3, with its Exporter exception). No coverage target.
 - Tests use no network; pipeline tests fake the LLM at the D14 interface.
 - GitHub Actions runs pytest on every push. The eval stays manual.
 
@@ -463,3 +476,5 @@ Plan sessions of 2 h each. Actual hours go into `docs/timelog.md`.
 9. Data-file guard on merges: the pre-commit hook runs only on `git commit`, so a clean `git merge` or a `git cherry-pick` of a commit carrying a blocked file gets past it, and CI is the only net (D16, D17: cherry-pick is the obvious route back from the client clone). A `pre-merge-commit` hook covers merges; cherry-pick has no hook point. *Added 20.10.2026 from the PR #20 review; it ranks last and doesn't take precedence over any item above or over the week 1–2 plan.*
 10. Batch state held in the database, not only in memory: the one-open-batch guard lives in the `Store` instance, so two stores on the same file can each open a batch, and a run that crashes leaves its batch `status='open'` for good. The rollback command (item 1) needs a batch's status to be trustworthy (D7). *Added 20.10.2026 from the PR #22 review; it ranks last.*
 11. Plausibility check on weights: V0926 holds text weights of 150 and 375 kg for WAGO parts, possibly in a different unit. Hard rule 3 and D20 pass them through as they stand, and the ground truth for A records them that way. A check would send implausible weights to Value Review instead of correcting them. *Added 21.10.2026 from the PR #24 review; it ranks last.*
+12. Coverage report with branch coverage, used to find untested paths, never as a target. Adopting it amends D16's "No coverage target". *Added 27.10.2026 from #42; it ranks last.*
+13. Mutation testing on validation, normalisation and the Ameise Exporter. It needs Linux CI or WSL. A surviving mutant is investigated, never an automatic reason to delete a test. *Added 27.10.2026 from #42; it ranks last.*
