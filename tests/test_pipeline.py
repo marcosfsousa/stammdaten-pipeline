@@ -5,7 +5,6 @@ The CI tests run on the WAGO fixture. The test marked `needs_v0926` runs the
 real price list and holds A's identifier exact match at 100 % (D16 item 5); it
 runs only where V0926 is in input/ (never in CI)."""
 
-import ast
 import csv
 import hashlib
 import socket
@@ -21,7 +20,6 @@ from stammdaten.eval.metrics import identifier_exact_match
 from stammdaten.pipeline import ExportInvalid, Pin, PinMismatch, load_pin, run
 from stammdaten.store import Store
 
-from test_rule2_imports import LLM_SIDE, MODULES
 from test_store import Ticker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -264,24 +262,7 @@ def test_an_unconfirmed_mapping_stops_the_run(store, tmp_path):
 # --- criterion 2: zero LLM calls (rule 2), tested as no network (D24)
 
 
-NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp", "groq", "openai", "anthropic"}
-# every module outside the named LLM side (D28)
-DETERMINISTIC = sorted(path for name, path in MODULES.items() if name not in LLM_SIDE)
-
-
-def test_the_package_has_modules_to_check():
-    names = {p.name for p in DETERMINISTIC}
-    assert {"pipeline.py", "rows.py", "ameise.py", "reader.py", "store.py", "__main__.py", "metrics.py"} <= names
-
-
-@pytest.mark.parametrize("path", DETERMINISTIC, ids=lambda p: p.name)
-def test_no_deterministic_module_imports_a_network_or_llm_module(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    imported = {alias.name.split(".")[0] for node in ast.walk(tree)
-                if isinstance(node, ast.Import) for alias in node.names}
-    imported |= {node.module.split(".")[0] for node in ast.walk(tree)
-                 if isinstance(node, ast.ImportFrom) and node.module}
-    assert imported & NETWORK_MODULES == set()
+# the source-level guards are in test_rule2_imports.py
 
 
 def test_a_whole_run_passes_with_the_network_disabled(store, tmp_path, monkeypatch):
