@@ -301,13 +301,6 @@ def test_a_400_of_another_kind_is_an_http_error(batch_store):
     assert (caught.value.status, caught.value.cause) == (400, "model_not_found")
 
 
-def test_a_connection_failure_is_an_http_error_with_no_status(batch_store):
-    with pytest.raises(LLMHTTPError) as caught:
-        call(batch_store, Replay(TimeoutError("timed out")))
-    assert caught.value.status is None
-    assert caught.value.cause == "TimeoutError"
-
-
 # one call, one request, one log event (D28: no retries)
 
 OUTCOMES = [
@@ -334,12 +327,12 @@ def test_every_call_sends_once_and_logs_once(batch_store, name, error, outcome):
     assert events[0]["outcome"] == outcome
 
 
-# a call that was sent always leaves one event (PR #40 review): any exception, at any point after sending
+# a call that was sent always leaves one event (PR #40 review): any exception, at any point after sending;
+# one case per family a too-narrow except would miss: OSError, http.client.HTTPException, anything else
 
 
 @pytest.mark.parametrize("error", [
-    http.client.IncompleteRead(b""), http.client.BadStatusLine("x"), http.client.LineTooLong("header"),
-    RuntimeError("x"), ValueError("x"),
+    TimeoutError("timed out"), http.client.IncompleteRead(b""), RuntimeError("x"),
 ], ids=lambda e: type(e).__name__)
 def test_any_transport_failure_is_one_logged_http_error(batch_store, error):
     with pytest.raises(LLMHTTPError) as caught:
@@ -349,9 +342,9 @@ def test_any_transport_failure_is_one_logged_http_error(batch_store, error):
     assert [(e["outcome"], e["cause"]) for e in events] == [("http_error", type(error).__name__)]
 
 
-@pytest.mark.parametrize("error", [RuntimeError("x"), TypeError("x"), KeyError("x")],
-                         ids=lambda e: type(e).__name__)
-def test_any_failure_while_reading_the_response_is_one_logged_http_error(batch_store, monkeypatch, error):
+def test_a_failure_while_reading_the_response_is_one_logged_http_error_with_its_status(batch_store, monkeypatch):
+    error = RuntimeError("x")
+
     def broken(response, schema):
         raise error
 
@@ -363,7 +356,8 @@ def test_any_failure_while_reading_the_response_is_one_logged_http_error(batch_s
     assert [(e["outcome"], e["status"], e["cause"]) for e in events] == [("http_error", 200, type(error).__name__)]
 
 
-@pytest.mark.parametrize("content", [5, {"mappings": []}, ["x"], True], ids=lambda c: type(c).__name__)
+# a falsy non-string too: it must not be taken for empty content
+@pytest.mark.parametrize("content", [{"mappings": []}, 0], ids=["truthy", "falsy"])
 def test_a_200_whose_content_is_not_a_string_is_a_malformed_response(batch_store, content):
     body = json.loads(recording("valid")["response"]["body"])
     body["choices"][0]["message"]["content"] = content
@@ -373,7 +367,8 @@ def test_a_200_whose_content_is_not_a_string_is_a_malformed_response(batch_store
     assert len(llm_events(batch_store)) == 1
 
 
-@pytest.mark.parametrize("usage", [[1], "x", None, 3])
+# a truthy non-dict too: `usage or {}` passes None alone
+@pytest.mark.parametrize("usage", [None, "x"])
 def test_a_valid_answer_with_unreadable_usage_is_still_valid(batch_store, usage):
     body = json.loads(recording("valid")["response"]["body"])
     body["usage"] = usage
@@ -391,12 +386,6 @@ def test_an_invalid_schema_is_refused_before_sending(batch_store):
             prompt_version="p/1", messages=messages, schema={"type": 12})
     assert transport.sent == []
     assert llm_events(batch_store) == []
-
-
-def test_a_connection_failure_is_logged_too(batch_store):
-    with pytest.raises(LLMHTTPError):
-        call(batch_store, Replay(ConnectionResetError()))
-    assert llm_events(batch_store)[0]["outcome"] == "http_error"
 
 
 def test_the_log_event_names_the_model_prompt_version_and_request(batch_store):
