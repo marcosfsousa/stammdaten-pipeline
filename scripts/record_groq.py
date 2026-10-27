@@ -16,18 +16,15 @@ import hashlib
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from stammdaten.eval.generator_b import HEADERS
-from stammdaten.llm import MODEL_ID, build_request
+from stammdaten.llm import MODEL_ID, TIMEOUT_S, build_request, urllib_transport
 from stammdaten.record import FIELDS
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "tests/fixtures/groq"
-TIMEOUT_S = 60
 KEPT_HEADERS = ("content-type", "x-request-id")
 INVALID_KEY = "invalid-key-for-recording"
 
@@ -77,16 +74,6 @@ def load_key() -> str | None:
             if sep and name.strip() == "GROQ_API_KEY":
                 return value.strip().strip('"').strip("'")
     return None
-
-
-def send(request) -> tuple[int, dict, bytes]:
-    http = urllib.request.Request(request.url, data=request.body, headers=request.headers,
-                                  method=request.method)
-    try:
-        with urllib.request.urlopen(http, timeout=TIMEOUT_S) as response:
-            return response.status, dict(response.headers), response.read()
-    except urllib.error.HTTPError as error:
-        return error.code, dict(error.headers), error.read()
 
 
 def content_of(body: bytes) -> tuple[str | None, str | None]:
@@ -150,7 +137,8 @@ CASES = {
 
 def record(case: str, key: str) -> bool:
     request = CASES[case](key)
-    status, headers, body = send(request)
+    response = urllib_transport(request, TIMEOUT_S)
+    status, headers, body = response.status, response.headers, response.body
     content, finish = content_of(body)
     print(f"{case}: status {status}, finish_reason {finish!r}, content {len(content or '')} chars")
     problem = check(case, status, body)
