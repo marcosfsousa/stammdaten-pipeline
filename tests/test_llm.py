@@ -2,11 +2,13 @@
 come from recordings of real calls in tests/fixtures/groq/."""
 
 import hashlib
+import http.client
 import io
 import json
 import urllib.error
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 from stammdaten import llm
@@ -330,6 +332,65 @@ def test_every_call_sends_once_and_logs_once(batch_store, name, error, outcome):
     events = llm_events(batch_store)
     assert len(events) == 1
     assert events[0]["outcome"] == outcome
+
+
+# a call that was sent always leaves one event (PR #40 review): any exception, at any point after sending
+
+
+@pytest.mark.parametrize("error", [
+    http.client.IncompleteRead(b""), http.client.BadStatusLine("x"), http.client.LineTooLong("header"),
+    RuntimeError("x"), ValueError("x"),
+], ids=lambda e: type(e).__name__)
+def test_any_transport_failure_is_one_logged_http_error(batch_store, error):
+    with pytest.raises(LLMHTTPError) as caught:
+        call(batch_store, Replay(error))
+    assert (caught.value.status, caught.value.cause) == (None, type(error).__name__)
+    events = llm_events(batch_store)
+    assert [(e["outcome"], e["cause"]) for e in events] == [("http_error", type(error).__name__)]
+
+
+@pytest.mark.parametrize("error", [RuntimeError("x"), TypeError("x"), KeyError("x")],
+                         ids=lambda e: type(e).__name__)
+def test_any_failure_while_reading_the_response_is_one_logged_http_error(batch_store, monkeypatch, error):
+    def broken(response, schema):
+        raise error
+
+    monkeypatch.setattr(llm, "_interpret", broken)
+    with pytest.raises(LLMHTTPError) as caught:
+        call(batch_store, Replay(response_of("valid")))
+    assert (caught.value.status, caught.value.cause) == (200, type(error).__name__)
+    events = llm_events(batch_store)
+    assert [(e["outcome"], e["status"], e["cause"]) for e in events] == [("http_error", 200, type(error).__name__)]
+
+
+@pytest.mark.parametrize("content", [5, {"mappings": []}, ["x"], True], ids=lambda c: type(c).__name__)
+def test_a_200_whose_content_is_not_a_string_is_a_malformed_response(batch_store, content):
+    body = json.loads(recording("valid")["response"]["body"])
+    body["choices"][0]["message"]["content"] = content
+    with pytest.raises(LLMHTTPError) as caught:
+        call(batch_store, Replay(HttpResponse(status=200, headers={}, body=json.dumps(body).encode())))
+    assert (caught.value.status, caught.value.cause) == (200, "malformed_response")
+    assert len(llm_events(batch_store)) == 1
+
+
+@pytest.mark.parametrize("usage", [[1], "x", None, 3])
+def test_a_valid_answer_with_unreadable_usage_is_still_valid(batch_store, usage):
+    body = json.loads(recording("valid")["response"]["body"])
+    body["usage"] = usage
+    call(batch_store, Replay(HttpResponse(status=200, headers={}, body=json.dumps(body).encode())))
+    event = llm_events(batch_store)[0]
+    assert event["outcome"] == "valid"
+    assert event["usage"] == {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None}
+
+
+def test_an_invalid_schema_is_refused_before_sending(batch_store):
+    messages, _ = recorded_call("valid")
+    transport = Replay(response_of("valid"))
+    with pytest.raises(jsonschema.SchemaError):
+        GroqLLM(batch_store, KEY, transport=transport).complete_json(
+            prompt_version="p/1", messages=messages, schema={"type": 12})
+    assert transport.sent == []
+    assert llm_events(batch_store) == []
 
 
 def test_a_connection_failure_is_logged_too(batch_store):

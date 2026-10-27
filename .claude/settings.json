@@ -28,7 +28,6 @@
       "Bash(tail *.env*)",
       "Bash(less *.env*)",
       "Bash(more *.env*)",
-      "Bash(grep *.env*)",
       "Bash(Get-Content *.env*)"
     ]
   }

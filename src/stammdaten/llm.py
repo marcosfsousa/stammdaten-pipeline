@@ -130,23 +130,26 @@ class GroqLLM:
             raise ValueError("an LLM call needs a prompt version")
         if self._store.batch_id is None:
             raise RuntimeError("an LLM call outside an open batch would go unlogged")
+        jsonschema.Draft202012Validator.check_schema(schema)
         request = build_request(self._key, messages, schema)
         event = {"model": MODEL_ID, "prompt_version": prompt_version,
                  "request_sha256": hashlib.sha256(request.body).hexdigest()}
+        # once the request may have gone out, every way out of here logs exactly one event
+        status = None
         try:
             response = self._transport(request, TIMEOUT_S)
-        except OSError as error:
-            failure = LLMHTTPError(type(error).__name__)
-            self._log(event, failure.outcome, status=None, cause=failure.cause)
-            raise failure from None
-        event["request_id"] = _header(response.headers, "x-request-id")
-        try:
+            status = response.status
+            event["request_id"] = _header(response.headers, "x-request-id")
             result, finish_reason, usage = _interpret(response, schema)
         except LLMError as failure:
-            self._log(event, failure.outcome, status=response.status, cause=failure.cause,
+            self._log(event, failure.outcome, status=status, cause=failure.cause,
                       finish_reason=failure.finish_reason)
             raise
-        self._log(event, "valid", status=response.status, finish_reason=finish_reason, usage=usage)
+        except Exception as error:
+            failure = LLMHTTPError(type(error).__name__, status)
+            self._log(event, failure.outcome, status=status, cause=failure.cause)
+            raise failure from error
+        self._log(event, "valid", status=status, finish_reason=finish_reason, usage=usage)
         return result
 
     def _log(self, event: dict, outcome: str, **details) -> None:
@@ -179,6 +182,8 @@ def _interpret(response: HttpResponse, schema: dict) -> tuple[dict, str | None, 
         finish_reason = choice.get("finish_reason")
     except (KeyError, IndexError, TypeError):
         raise LLMHTTPError("malformed_response", response.status) from None
+    if content is not None and not isinstance(content, str):
+        raise LLMHTTPError("malformed_response", response.status, finish_reason)
     if not content:
         raise LLMEmpty(finish_reason, response.status, finish_reason)
     try:
@@ -188,5 +193,7 @@ def _interpret(response: HttpResponse, schema: dict) -> tuple[dict, str | None, 
     keywords = sorted({error.validator for error in jsonschema.Draft202012Validator(schema).iter_errors(result)})
     if keywords:
         raise LLMSchemaViolation(",".join(keywords), response.status, finish_reason)
-    usage = body.get("usage") or {}
+    # usage is bookkeeping: an unreadable one doesn't make a valid answer invalid
+    usage = body.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
     return result, finish_reason, {key: usage.get(key) for key in USAGE_KEYS}
