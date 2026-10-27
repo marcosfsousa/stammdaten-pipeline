@@ -15,7 +15,7 @@ ABSENT = (None, None)
 
 @pytest.mark.parametrize("value, cell_type, expected", [
     (0.0045, "n", "0.005"),  # stored as 0.004499…; rounding repr, not the binary value
-    mess("weight.float_noise", 4.0000000000000001e-3, "n", "0.004"),
+    (4.0000000000000001e-3, "n", "0.004"),  # float noise
     (0.0044999, "n", "0.004"),
     (0.0005, "n", "0.001"),  # half up
     (12.3456, "n", "12.346"),

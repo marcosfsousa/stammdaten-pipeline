@@ -15,10 +15,12 @@ from pathlib import Path
 import pytest
 
 from stammdaten import reader
+from stammdaten.normalise import normalise_weight
 from stammdaten.reader import RawCell, read_xlsx
 from stammdaten.record import Source
 from stammdaten.store import Store
 
+from mess_tags import mess
 from test_store import Ticker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -291,6 +293,21 @@ def test_a_value_past_a_wrong_sheet_dimension_is_still_refused(tmp_path, store):
                    r'<dimension ref="[^"]*"', '<dimension ref="A1:A2"')
     with pytest.raises(ValueError, match="B2"):
         read_xlsx(path, store)
+
+
+@pytest.mark.parametrize("stored, expected", [
+    mess("weight.float_noise", "4.0000000000000001E-3", "0.004"),
+    ("0.33300000000000002", "0.333"),
+    ("4.4999999999999997E-3", "0.005"),  # the noise decides: the exact float would round to 0.004
+    ("3", "3.000"),
+])
+def test_float_noise_in_the_stored_text_comes_out_as_the_weight_it_stands_for(tmp_path, store, stored, expected):
+    # The noise is in the file's text, not in any Python literal: the reader
+    # parses it to the nearest float, and D20 rounds that float's shortest decimal.
+    path = patched(workbook(tmp_path, [["Gewicht"], [0.5]]), r"<v>0.5</v>", f"<v>{stored}</v>")
+    (row,) = read_xlsx(path, store)
+    cell = row.cells["Gewicht"]
+    assert str(normalise_weight(cell.value, cell.cell_type)) == expected
 
 
 def test_empty_text_is_absent_like_an_empty_cell(tmp_path, store):

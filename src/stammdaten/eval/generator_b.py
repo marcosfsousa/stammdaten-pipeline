@@ -49,6 +49,10 @@ class Mess:
 
 
 # B's own list of planted mess (D16). Rejections follow D22 unchanged (D27).
+# A row is listed under a kind only if its cells show it. Planted but not
+# listed, because no validator test can cover them: the `EAN Karton` column, a
+# pack-level EAN as Kaiser has (a trap for the column mapping, #16), and
+# `Warengruppe`, plain noise.
 MESS = {
     "part_number.dash": Mess("part number with dashes, e.g. 3110-07", "accept"),
     "part_number.dots": Mess("part number with dots, e.g. 3100.12.040", "accept"),
@@ -98,6 +102,9 @@ COUNTS = {
     "weight.text": 10,
 }
 REJECTING = [k for k in COUNTS if MESS[k].outcome != "accept"]
+# Below the minimum the gaps don't fit on the accepted rows; above the maximum
+# the slash style runs out of distinct part numbers (2,673 of them).
+MIN_ROWS, MAX_ROWS = 100, 10_000
 
 HEADERS = ["Art.-Nr.", "Hersteller", "Herst.-Nr.", "EAN", "EAN Karton", "Kurztext",
            "Preis", "Preismenge", "Währung", "ME", "Gewicht kg", "Warengruppe"]
@@ -152,6 +159,8 @@ def _gtin(rng: random.Random, prefix: str) -> str:
 
 def generate(seed: int = SEED, rows: int = ROWS) -> dict:
     """The workbook bytes and the three lists, all from one seed."""
+    if not MIN_ROWS <= rows <= MAX_ROWS:
+        raise ValueError(f"rows must be between {MIN_ROWS} and {MAX_ROWS}, got {rows}")
     rng = random.Random(seed)
     numbers = list(range(rows))
 
@@ -191,7 +200,7 @@ def generate(seed: int = SEED, rows: int = ROWS) -> dict:
         gtin = _gtin(rng, f"2{rng.randint(0, 9)}")
         carton = _gtin(rng, f"2{rng.randint(0, 9)}")
         per = rng.choice([1, 1, 1, 10, 100])
-        if per > 1:
+        if per > 1 and "price.missing" not in k:  # a pack with no price shows no pack price
             k.add("price.pack_unit")
         unit_cents = rng.randint(7, 25000)
         unit = rng.choice(UNITS)
@@ -242,7 +251,7 @@ def generate(seed: int = SEED, rows: int = ROWS) -> dict:
         else:
             stored = f"{grams / 1000:.17g}"
             cells["Gewicht kg"] = ("n", stored)
-            if stored != repr(grams / 1000):
+            if stored != weight.rstrip("0").rstrip("."):  # noise: not the exact decimal (3000 g is "3")
                 k.add("weight.float_noise")
 
         sheet_rows.append(cells)
