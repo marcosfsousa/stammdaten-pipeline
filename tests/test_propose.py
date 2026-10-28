@@ -11,7 +11,7 @@ import pytest
 from stammdaten.confidence import column_confidence
 from stammdaten.eval.generator_b import HEADERS, SEED, generate
 from stammdaten.mapping import Column, Missing, SupplierMapping
-from stammdaten.propose import PROMPT_VERSION, SCHEMA, MappingProposal, ProposalRefused, propose_mapping
+from stammdaten.propose import PROMPT_VERSION, SCHEMA, MappingProposal, ProposalRefused, main, propose_mapping
 from stammdaten.reader import read_xlsx
 from stammdaten.record import FIELDS
 from stammdaten.rows import process_rows
@@ -195,3 +195,58 @@ def test_rule_1_a_wrong_identifier_column_can_only_copy_from_the_source(store, b
     for record in result.accepted:
         value = record.supplier_article_number
         assert value.value == by_row[value.source.row].cells["Preis"].value
+
+
+# --- python -m stammdaten.propose: one batch, proposals ranked by Confidence
+
+
+def cli(tmp_path, b_path, monkeypatch, result, key_line="GROQ_API_KEY=test-key\n"):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    env_file = tmp_path / "test.env"
+    env_file.write_text(key_line, encoding="utf-8")
+    llm = FakeLLM(result)
+    db = tmp_path / "store.sqlite"
+    argv = ["--supplier", SUPPLIER, "--input", str(b_path), "--db", str(db), "--by", "tester"]
+    code = main(argv, env_file=env_file, llm_factory=lambda store, key: llm)
+    return code, db, llm
+
+
+def statuses(db):
+    with sqlite3.connect(db) as conn:
+        return [status for (status,) in conn.execute("SELECT status FROM batches")]
+
+
+def test_the_command_prints_the_proposals_ranked_by_confidence(tmp_path, b_path, monkeypatch, capsys):
+    code, db, llm = cli(tmp_path, b_path, monkeypatch, answer())
+    assert code == 0 and len(llm.calls) == 1
+    assert statuses(db) == ["finished"]
+    logged = [e.payload for e in Store.open(db).stage_events() if e.stage == "mapping_proposal"]
+    assert [p["column"] for p in logged] == HEADERS  # the header row the reader logged, in its order
+    # highest Confidence first, ties in the source's order, `none` (no Confidence) last
+    ranked = sorted(logged, key=lambda p: (p["confidence"] is None, -(p["confidence"] or 0)))
+    rows = [line.split("\t") for line in capsys.readouterr().out.splitlines() if "\t" in line][1:]
+    assert rows == [["-" if p["confidence"] is None else f"{p['confidence']:.1%}", p["column"], p["field"],
+                     p["self_report"]] for p in ranked]
+
+
+def test_without_a_key_nothing_is_opened_or_sent(tmp_path, b_path, monkeypatch, capsys):
+    code, db, llm = cli(tmp_path, b_path, monkeypatch, answer(), key_line="OTHER=x\n")
+    assert code == 1 and llm.calls == []
+    assert "GROQ_API_KEY" in capsys.readouterr().err
+    assert not db.exists()
+
+
+def test_a_refused_answer_fails_the_batch(tmp_path, b_path, monkeypatch, capsys):
+    code, db, _ = cli(tmp_path, b_path, monkeypatch, answer(without("ME")))
+    assert code == 1
+    assert statuses(db) == ["failed"]
+    assert "ProposalRefused" in capsys.readouterr().err
+
+
+def test_with_a_confirmed_mapping_the_command_proposes_nothing(tmp_path, b_path, monkeypatch, capsys):
+    store = Store.open(tmp_path / "store.sqlite")
+    b_mapping(store, supplier_article_number="Art.-Nr.", name="Kurztext")
+    store.conn.close()
+    code, _, llm = cli(tmp_path, b_path, monkeypatch, answer())
+    assert code == 0 and llm.calls == []
+    assert "confirmed" in capsys.readouterr().out
