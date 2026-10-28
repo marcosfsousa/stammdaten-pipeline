@@ -426,6 +426,35 @@ Ruled by the author on 27.10.2026, before the adapter was written.
 - **Recordings:** one real response each, recorded by `scripts/record_groq.py` into `tests/fixtures/groq/`: valid; schema violation (best-effort mode, `strict: false`, with a prompt that pulls against the schema); refusal or empty (a very small `max_completion_tokens`); HTTP error (a deliberately invalid key, giving 401). The prompts use only synthetic values (D17); a recording keeps status, a few response headers and the body, never request headers. A test fails when a recording names a model other than the pin, so a pin change forces a re-recording. The re-recording steps are in `tests/fixtures/groq/README.md`.
 - **Rule 2's import check:** the LLM side of the package is a named set of modules (`llm.py` for now). No other module imports a network module or `stammdaten.llm`, directly or through another package module.
 
+## 28.10.2026: Plan session 7
+
+**D29. Mapping Proposals and their Confidence (#15).**
+Ruled by the author on 28.10.2026, before the code.
+- **A Mapping Proposal is one source column and what the model assigns it to:** an Article Record field, `net_purchase_price.per` (the price's quantity column, an assignment of its own as in D25), or `none`. It carries the model's self-report (`high`, `medium` or `low`) and a Confidence. The prompt is version `column-mapping/1` and sends the headers only, as in the #14 recording.
+  - Alternative: headers plus a few sample values per column.
+  - Reason: checking the values is Confidence's job. A prompt version with samples can be compared on the eval later.
+- **Confidence is the share of the rows read whose cell in that column passes the checks `process_rows` applies to the proposed field.** An empty, error or absent cell fails.
+  - Identifiers: `check_identifier`, `check_gtin` for the GTIN.
+  - Price: a readable number (`normalise_price` per one unit). Its quantity column: a positive whole number, the check `normalise_price` applies to it.
+  - Weight: `normalise_weight` gives a value.
+  - Text fields (manufacturer, name, currency, unit): `normalise_text` gives a value. For them Confidence measures only how often the column is filled.
+  - The Exporter's rules (D23) are not counted.
+  - Reason: counting empty cells as failures is what separates B's `EAN` from `EAN Karton` for `gtin` (seed 13, counted with the reader and `check_gtin`). `EAN` is filled on 388 of 400 rows, 26 of them bad GTINs: 362/400. `EAN Karton` is filled on 127, all passing: 127/400. A share of filled cells would rank them the other way round (362/388 against 127/127).
+- **A `none` proposal has no Confidence:** there is no field rule to check it against. It is logged as not measured. #15's first acceptance criterion reads "every column of B assigned to a field".
+- **The self-report is logged and never used.** Confidence is computed by deterministic code (`confidence.py`), which doesn't import the LLM side; changing the self-report can't change it.
+- **The model's answer must name every source header exactly once, byte for byte.** An answer that names a column not in the source, leaves a header out or names one twice is refused as a whole, logged, and gives no proposals. Headers are never matched loosely.
+  - Reason: a column name that isn't in the source is the column-mapping form of an identifier that isn't in the source (rule 1). A partial answer would leave a column with no proposal.
+- **Two columns may be proposed for the same field** (e.g. both EANs as `gtin`). Confidence ranks them; the human picks one in #16.
+- **Fields no column fills** (e.g. B's `weight_unit` = `kg`, given only by the header) are left out of #15. #16's confirmation sets constants and copies.
+- **#15 saves no Supplier Mapping.** Proposals are returned and logged, one `mapping_proposal` stage event per column (column, field, Confidence, self-report, prompt version). Turning them and the human's corrections into a confirmed mapping is #16.
+- **Rule 2:** for a Supplier with a confirmed Supplier Mapping, proposing returns that mapping and makes no LLM call.
+- **Rule 1 tests:**
+  - an answer naming a column not in the source is refused (above);
+  - a fake that maps `supplier_article_number` to B's `Preis` gets Confidence 0, and a mapping built from that proposal rejects every row in `process_rows` (`identifier.number_cell`). The model can choose a wrong column, but it can't put an identifier into a record.
+  - Reason: in a column-mapping design the model's answer holds column names, never identifier values, so #15's "the fake proposes an identifier that isn't in the source" is read as these two cases.
+- **The key:** `load_key()` moves from `scripts/record_groq.py` into `llm.py` (`GROQ_API_KEY`, then the gitignored `.env`), and the script imports it.
+- **Entry point:** `python -m stammdaten.propose`, on the LLM side, prints the proposals ranked by Confidence. `__main__.py` stays deterministic.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
