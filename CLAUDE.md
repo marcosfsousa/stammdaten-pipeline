@@ -44,7 +44,7 @@ Plan session 7 is done (27.–28.10.2026; hours and any slip in the timelog). #1
 
 **The first real proposal for B** (28.10.2026, batch `20261028-125506-725a` in the author's `out/stammdaten.sqlite`): all 12 columns right. `Preismenge` → `net_purchase_price.per` (it was `none` in #14's recording), `EAN` → `gtin` at 90.5 % (362/400), `EAN Karton` and `Warengruppe` → `none`, self-report `low`. Every other column scored 95–100 %. 414 prompt and 614 completion tokens. That is one sample, not a measurement.
 
-Plan session 8 is in progress (28.10.2026). #16 is done (branch `issue/16-cli-mapping-confirmation`): D30 (amended twice) and `src/stammdaten/confirm.py`, on the deterministic side.
+Plan session 8 is in progress (28.10.2026). #16 is done (PR #49): D30 (amended twice) and `src/stammdaten/confirm.py`, on the deterministic side.
 - **`python -m stammdaten confirm --supplier B --by <name>`** reads the Mapping Proposals of the Supplier's latest finished proposal batch (`logged_proposals`; `--proposals <batch>` names another) and makes no LLM call.
   - The prompts (`interact`, with `ask` and `say` injected) go line by line: the proposals ranked by Confidence (Enter accepts), a pick where two columns are left on one field, an entry for every field no column fills (`constant <value>` with `rule` or `lookup`, `same_as <field>`, `missing`), a summary, then only `y` confirms.
   - A Supplier that is already confirmed is refused before the first prompt (rule 7). The batch opens only after the `y`, so declining or ending the input writes nothing.
