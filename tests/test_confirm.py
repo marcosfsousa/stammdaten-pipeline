@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from stammdaten.confidence import PER
-from stammdaten.confirm import ConfirmationRefused, build_mapping, confirm, logged_proposals, reviews
+from stammdaten.confirm import ConfirmationRefused, build_mapping, confirm, interact, logged_proposals, reviews
 from stammdaten.eval.generator_b import HEADERS, SEED, generate
 from stammdaten.mapping import (NONE, Column, Constant, MappingProposal, MappingState, Missing, SameAs,
                                 SupplierMapping)
@@ -360,3 +360,227 @@ def test_confirmation_needs_an_open_batch(store, propose):
     with pytest.raises(RuntimeError, match="batch"):
         confirm(store, SUPPLIER, "marcos", logged, PROPOSED, KG)
     assert store.mappings(SUPPLIER) == []
+
+
+# --- the prompts (D30): a scripted human answers by prompt label
+
+
+class Human:
+    """Answers each prompt from a script keyed by the prompt's label, the text
+    before `: `; a review prompt (`column -> target`) is keyed by its column and
+    accepted with Enter unless scripted. Each key's answers are used in order."""
+
+    def __init__(self, **script):
+        self.script = {k: list(v) if isinstance(v, list) else [v] for k, v in script.items()}
+        self.prompts = []
+
+    def __call__(self, prompt):
+        self.prompts.append(prompt)
+        assert len(self.prompts) <= 200, "the prompts don't end"  # e.g. a review that keeps starting over
+        assert prompt.endswith(": "), prompt
+        label = prompt[:-2]
+        key = label.split(" -> ")[0] if " -> " in label else label
+        if key in self.script and self.script[key]:
+            return self.script[key].pop(0)
+        if " -> " in label:
+            return ""
+        raise AssertionError(f"unscripted prompt {prompt!r}")
+
+
+CONFIRM = {"Confirm as marcos? [y/N]": "y"}
+
+
+@pytest.fixture
+def logged(store, propose):
+    propose()
+    return logged_proposals(store, SUPPLIER)
+
+
+def run_prompts(logged, human):
+    said = []
+    result = interact(logged, "marcos", human, said.append)
+    return result, "\n".join(said)
+
+
+def test_accepting_every_proposal(logged):
+    human = Human(**{"weight_unit": "constant kg", "weight_unit kind": "rule"}, **CONFIRM)
+    result, said = run_prompts(logged, human)
+    assert result == (PROPOSED, KG)
+    # everything shown before the confirmation is asked
+    assert "weight_unit" in said and "constant 'kg' (rule)" in said
+
+
+def test_proposals_asked_highest_confidence_first(logged):
+    human = Human(**{"weight_unit": "constant kg", "weight_unit kind": "rule"}, **CONFIRM)
+    _, said = run_prompts(logged, human)
+    ranked = sorted(logged.proposals, key=lambda p: (p.confidence is None, -(p.confidence or 0)))
+    asked = [p.split(" -> ")[0] for p in human.prompts if " -> " in p]
+    assert asked == [p.column for p in ranked]
+    assert asked[0] == "Preismenge" and asked[-2:] == ["EAN Karton", "Warengruppe"]
+    # the table shows each Confidence, `-` for none
+    assert "90.5%" in said and "-" in said
+
+
+def test_correcting_a_proposal(logged):
+    human = Human(**{"EAN": "none", "EAN Karton": "gtin", "weight_unit": "constant kg",
+                     "weight_unit kind": "rule"}, **CONFIRM)
+    (answers, _), _ = run_prompts(logged, human)
+    assert answers == PROPOSED | {"EAN": NONE, "EAN Karton": "gtin"}
+
+
+def test_an_unknown_target_is_asked_again(logged):
+    human = Human(**{"Kurztext": ["title", " name "], "weight_unit": "constant kg",
+                     "weight_unit kind": "rule"}, **CONFIRM)
+    (answers, _), said = run_prompts(logged, human)
+    assert answers["Kurztext"] == "name"
+    assert "'title' is not a target" in said
+    assert "Starting the review over" not in said  # asked again at once, not caught by the mapping check
+    assert sum(p.startswith("Kurztext -> ") for p in human.prompts) == 2
+
+
+def test_two_columns_for_one_field_the_human_picks_one(logged):
+    human = Human(**{"EAN Karton": "gtin", "Column for gtin": ["3", "x", "2"], "weight_unit": "constant kg",
+                     "weight_unit kind": "rule"}, **CONFIRM)
+    (answers, _), said = run_prompts(logged, human)
+    assert (answers["EAN"], answers["EAN Karton"]) == (NONE, "gtin")
+    assert "1) EAN" in said and "2) EAN Karton" in said
+    assert len([p for p in human.prompts if p.startswith("Column for gtin")]) == 3
+
+
+def test_fills_as_same_as_and_missing(logged):
+    human = Human(**{"Herst.-Nr.": "none", "manufacturer_part_number": "same_as supplier_article_number",
+                     "weight_unit": "missing"}, **CONFIRM)
+    (_, fills), _ = run_prompts(logged, human)
+    assert fills == {"manufacturer_part_number": SameAs("supplier_article_number"), "weight_unit": Missing()}
+
+
+def test_a_refused_fill_is_asked_again(logged):
+    # a weight is a number: never a constant (SupplierMapping), so the human answers again
+    human = Human(**{"Gewicht kg": "none", "weight": ["constant 0.5", "kilos", "missing"],
+                     "weight kind": "rule", "weight_unit": "missing"}, **CONFIRM)
+    (_, fills), said = run_prompts(logged, human)
+    assert fills == {"weight": Missing(), "weight_unit": Missing()}
+    assert "a number is read from a column" in said
+    assert "constant <value>, same_as <field> or missing" in said
+
+
+def test_a_constant_needs_a_kind(logged):
+    human = Human(**{"weight_unit": "constant kg", "weight_unit kind": ["verbatim", "", "lookup"]}, **CONFIRM)
+    (_, fills), _ = run_prompts(logged, human)
+    assert fills == {"weight_unit": Constant("kg", FieldKind.LOOKUP)}
+
+
+def test_answers_that_make_no_mapping_start_the_review_over(logged):
+    # a quantity column with no price column: said why, then every proposal asked again
+    human = Human(**{"Preis": ["none", ""], "weight_unit": "constant kg", "weight_unit kind": "rule"},
+                  **CONFIRM)
+    (answers, _), said = run_prompts(logged, human)
+    assert answers == PROPOSED
+    assert "no column for net_purchase_price" in said
+    assert sum(p.startswith("Art.-Nr. -> ") for p in human.prompts) == 2
+
+
+def test_no_store_key_column_starts_the_review_over(logged):
+    human = Human(**{"Art.-Nr.": ["none", ""], "weight_unit": "constant kg", "weight_unit kind": "rule"},
+                  **CONFIRM)
+    (answers, _), said = run_prompts(logged, human)
+    assert answers == PROPOSED
+    assert "supplier_article_number" in said and "column of its own" in said
+
+
+@pytest.mark.parametrize("reply", ["", "n", "no", "yes please", "Y "])
+def test_anything_but_y_confirms_nothing(logged, reply):
+    human = Human(**{"weight_unit": "constant kg", "weight_unit kind": "rule",
+                     "Confirm as marcos? [y/N]": reply})
+    result, _ = run_prompts(logged, human)
+    assert (result is not None) == (reply.strip().lower() == "y")  # only `Y ` confirms here
+
+
+# --- the command: python -m stammdaten confirm
+
+
+@pytest.fixture
+def db(tmp_path, b_path):
+    """A store file holding one finished proposal batch for B."""
+    path = tmp_path / "stammdaten.sqlite"
+    s = Store.open(path)
+    s.open_batch("tester")
+    propose_mapping(s, FakeLLM(answer(PROPOSED)), SUPPLIER, HEADERS, read_xlsx(b_path, s))
+    s.close_batch()
+    s.conn.close()
+    return path
+
+
+def confirm_command(db, human, *extra):
+    from stammdaten.__main__ import main
+    return main(["confirm", "--supplier", SUPPLIER, "--by", "marcos", "--db", str(db), *extra], ask=human)
+
+
+def test_the_command_confirms_and_reports(db, capsys):
+    human = Human(**{"weight_unit": "constant kg", "weight_unit kind": "rule"}, **CONFIRM)
+    assert confirm_command(db, human) == 0
+    store = Store.open(db)
+    [mapping] = store.mappings(SUPPLIER)
+    assert (mapping.state, mapping.confirmed_by) == (MappingState.CONFIRMED, "marcos")
+    [batch_id] = {e.batch_id for e in store.stage_events() if e.stage == "mapping_confirmation"}
+    assert store.batch_status(batch_id) == "finished"
+    assert f"{SUPPLIER} mapping version 1 confirmed by marcos" in capsys.readouterr().out
+
+
+def test_the_command_needs_a_name(db):
+    from stammdaten.__main__ import main
+    with pytest.raises(SystemExit):
+        main(["confirm", "--supplier", SUPPLIER, "--db", str(db)], ask=Human())
+
+
+def test_declining_writes_nothing(db, capsys):
+    before = len(Store.open(db).stage_events())
+    human = Human(**{"weight_unit": "missing", "Confirm as marcos? [y/N]": "n"})
+    assert confirm_command(db, human) == 1
+    store = Store.open(db)
+    assert store.mappings(SUPPLIER) == [] and len(store.stage_events()) == before
+    assert store.conn.execute("SELECT COUNT(*) FROM batches").fetchone() == (1,)  # the proposal batch only
+    assert "nothing stored" in capsys.readouterr().err
+
+
+def test_end_of_input_writes_nothing(db, capsys):
+    def gone(prompt):
+        raise EOFError
+    assert confirm_command(db, gone) == 1
+    assert Store.open(db).mappings(SUPPLIER) == []
+    assert "nothing stored" in capsys.readouterr().err
+
+
+def test_a_confirmed_supplier_is_refused_before_any_prompt(db, capsys):
+    confirm_command(db, Human(**{"weight_unit": "missing"}, **CONFIRM))
+    human = Human()
+    assert confirm_command(db, human) == 1
+    assert human.prompts == []
+    assert "already has confirmed mapping version 1" in capsys.readouterr().err
+
+
+def test_no_proposals_is_refused(tmp_path, capsys):
+    human = Human()
+    assert confirm_command(tmp_path / "empty.sqlite", human) == 1
+    assert human.prompts == [] and not (tmp_path / "empty.sqlite").exists()  # no store made on the way
+    assert "no finished proposal batch for B" in capsys.readouterr().err
+
+
+def test_a_named_proposal_batch(db, capsys):
+    assert confirm_command(db, Human(), "--proposals", "no-such-batch") == 1
+    assert "no-such-batch" in capsys.readouterr().err
+
+
+def test_a_confirmation_refused_after_the_prompts_fails_its_batch(db, capsys, monkeypatch):
+    # e.g. a second confirmation that got in between the prompts and the write
+    from stammdaten import confirm as module
+
+    def refused(*args):
+        raise ConfirmationRefused("B already has confirmed mapping version 1")
+    monkeypatch.setattr(module, "confirm", refused)
+    human = Human(**{"weight_unit": "missing"}, **CONFIRM)
+    assert confirm_command(db, human) == 1
+    store = Store.open(db)
+    statuses = store.conn.execute("SELECT status FROM batches ORDER BY rowid").fetchall()
+    assert statuses == [("finished",), ("failed",)]  # the proposal batch, then the confirmation's
+    assert "Confirmation refused: B already has" in capsys.readouterr().err

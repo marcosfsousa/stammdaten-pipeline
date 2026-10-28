@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from stammdaten.confidence import PER, TARGETS
 from stammdaten.mapping import (NONE, Column, Constant, Entry, MappingProposal, MappingState, Missing, SameAs,
                                 SupplierMapping, entry_to_dict)
-from stammdaten.record import FIELDS
+from stammdaten.record import FIELDS, FieldKind
 from stammdaten.store import Store
 
 PRICE = "net_purchase_price"
@@ -69,9 +69,7 @@ def confirm(store: Store, supplier: str, by: str, logged: LoggedProposals, answe
     confirmed by `by`, now. Everything is checked before anything is written."""
     if not isinstance(by, str) or not by.strip():
         raise ConfirmationRefused("a Mapping Confirmation needs a named human")
-    versions = store.mappings(supplier)
-    if versions and versions[-1].state is MappingState.CONFIRMED:
-        raise ConfirmationRefused(f"{supplier} already has confirmed mapping version {versions[-1].version}")
+    refuse_if_confirmed(store, supplier)
     mapping = build_mapping(supplier, logged.headers, answers, fills)
     done = reviews(logged.proposals, answers)
 
@@ -160,3 +158,120 @@ def build_mapping(supplier: str, headers: list[str], answers: dict[str, str],
         else:
             fields[field] = fills[field]
     return SupplierMapping(supplier, fields, headers)
+
+
+def refuse_if_confirmed(store: Store, supplier: str) -> None:
+    """Rule 7: one Mapping Confirmation per Supplier. A changed format is schema
+    drift detection's to find (D30), not a second confirmation's."""
+    versions = store.mappings(supplier)
+    if versions and versions[-1].state is MappingState.CONFIRMED:
+        raise ConfirmationRefused(f"{supplier} already has confirmed mapping version {versions[-1].version}")
+
+
+# --- the prompts (D30): line by line, with `ask` and `say` injected
+
+
+def interact(logged: LoggedProposals, by: str, ask, say) -> tuple[dict[str, str], dict[str, Entry]] | None:
+    """Ask the human about every proposal, the fields no column fills, and the
+    confirmation. Returns the answers and fills to confirm, or None if the
+    human doesn't confirm. Writes nothing."""
+    ranked = sorted(logged.proposals, key=lambda p: (p.confidence is None, -(p.confidence or 0)))
+    say(f"Mapping Proposals from batch {logged.batch_id} ({logged.prompt_version}), highest Confidence first")
+    say("Confidence\tColumn\tField\tSelf-report")
+    for p in ranked:
+        say(f"{'-' if p.confidence is None else f'{p.confidence:.1%}'}\t{p.column}\t{p.target}\t{p.self_report}")
+
+    while True:
+        say(f"For each column: Enter accepts the proposal; otherwise type a target ({', '.join(TARGETS)}) "
+            f"or {NONE}.")
+        answers = {p.column: _ask_target(p, ask, say) for p in ranked}
+        _pick_one_column(logged.headers, answers, ask, say)
+        unfilled = [f for f in FIELDS if f not in answers.values()]
+        try:  # every field no column fills as missing, for now: what's left are the column answers' own faults
+            build_mapping("check", logged.headers, answers, {f: Missing() for f in unfilled})
+        except ValueError as e:
+            say(f"These answers make no Supplier Mapping: {e}. Starting the review over.")
+            continue
+        break
+
+    fills = {}
+    for field in unfilled:
+        fills[field] = _ask_fill(field, logged.headers, answers, fills, unfilled, ask, say)
+
+    mapping = build_mapping("check", logged.headers, answers, fills)
+    say("The Supplier Mapping to confirm:")
+    for field in FIELDS:
+        say(f"  {field}: {_describe(mapping.fields[field])}")
+    if ask(f"Confirm as {by}? [y/N]: ").strip().lower() != "y":
+        return None
+    return answers, fills
+
+
+def _ask_target(p: MappingProposal, ask, say) -> str:
+    while True:
+        answer = ask(f"{p.column} -> {p.target}: ").strip()
+        if not answer:
+            return p.target
+        if answer == NONE or answer in TARGETS:
+            return answer
+        say(f"{answer!r} is not a target.")
+
+
+def _pick_one_column(headers, answers: dict[str, str], ask, say) -> None:
+    for target in TARGETS:
+        named = [h for h in headers if answers[h] == target]
+        if len(named) < 2:
+            continue
+        say(f"{target} has {len(named)} columns; pick one, the others become {NONE}:")
+        for i, header in enumerate(named, 1):
+            say(f"  {i}) {header}")
+        while True:
+            answer = ask(f"Column for {target}: ").strip()
+            if answer.isdigit() and 1 <= int(answer) <= len(named):
+                break
+            say(f"Type a number from 1 to {len(named)}.")
+        for i, header in enumerate(named, 1):
+            if i != int(answer):
+                answers[header] = NONE
+
+
+def _ask_fill(field, headers, answers, fills, unfilled, ask, say) -> Entry:
+    while True:
+        answer = ask(f"{field}: ").strip()
+        word, _, rest = answer.partition(" ")
+        rest = rest.strip()
+        if answer == "missing":
+            entry = Missing()
+        elif word == "same_as" and rest:
+            entry = SameAs(rest)
+        elif word == "constant" and rest:
+            entry = Constant(rest, _ask_kind(field, ask, say))
+        else:
+            say(f"{field} has no column: answer constant <value>, same_as <field> or missing.")
+            continue
+        trial = {f: Missing() for f in unfilled} | fills | {field: entry}
+        try:
+            build_mapping("check", headers, answers, trial)
+        except ValueError as e:
+            say(f"Refused: {e}")
+            continue
+        return entry
+
+
+def _ask_kind(field, ask, say) -> FieldKind:
+    kinds = {k.value: k for k in (FieldKind.RULE, FieldKind.LOOKUP)}
+    while True:
+        answer = ask(f"{field} kind: ").strip()
+        if answer in kinds:
+            return kinds[answer]
+        say("A constant is derived by a rule (e.g. from a header) or coded from a lookup: answer rule or lookup.")
+
+
+def _describe(entry: Entry) -> str:
+    if isinstance(entry, Column):
+        return f"column {entry.header!r}" + (f" per {entry.per!r}" if entry.per else "")
+    if isinstance(entry, Constant):
+        return f"constant {entry.value!r} ({entry.kind.value})"
+    if isinstance(entry, SameAs):
+        return f"same as {entry.field}"
+    return "missing"
