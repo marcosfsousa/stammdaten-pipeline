@@ -12,8 +12,8 @@ from stammdaten.confidence import column_confidence
 from stammdaten.eval.generator_b import HEADERS, SEED, generate
 from stammdaten.mapping import Column, Missing, SupplierMapping
 from stammdaten.propose import PROMPT_VERSION, SCHEMA, MappingProposal, ProposalRefused, main, propose_mapping
-from stammdaten.reader import read_xlsx
-from stammdaten.record import FIELDS
+from stammdaten.reader import RawCell, RawRow, read_xlsx
+from stammdaten.record import FIELDS, Source
 from stammdaten.rows import process_rows
 from stammdaten.store import Store
 
@@ -170,6 +170,29 @@ def b_mapping(store, **columns):
     version = store.save_mapping(SupplierMapping(SUPPLIER, fields, tuple(HEADERS)))
     return store.confirm_mapping(SUPPLIER, version, by="Tester")
 
+
+def test_a_weight_unit_counts_only_where_the_proposed_weight_column_holds_a_weight(store):
+    # D29 amended after the PR #48 review: process_rows empties the unit wherever the weight is missing
+    headers = ["Nr", "Name", "Gewicht", "Einheit"]
+    cells = [{"Nr": "1", "Name": "a", "Gewicht": 0.5, "Einheit": "kg"},
+             {"Nr": "2", "Name": "b", "Einheit": "kg"},
+             {"Nr": "3", "Name": "c", "Gewicht": "ca. 4 g", "Einheit": "kg"}]  # filled, but no weight
+    unit_rows = [RawRow("u.xlsx", "S", n, {h: RawCell(v, "n" if isinstance(v, float) else "s",
+                                                      Source("u.xlsx", "S", "ABCD"[headers.index(h)], n))
+                                           for h, v in row.items()})
+                 for n, row in enumerate(cells, start=2)]
+    targets = {"Nr": "supplier_article_number", "Name": "name", "Gewicht": "weight", "Einheit": "weight_unit"}
+    proposals = propose_mapping(store, FakeLLM(answer(targets)), "U", headers, unit_rows)
+    assert proposals[3].confidence == 1 / 3
+    no_weight = propose_mapping(store, FakeLLM(answer({**targets, "Gewicht": "none"})), "U", headers, unit_rows)
+    assert no_weight[3].confidence == 0  # no column proposed for the weight: the unit is empty everywhere
+
+    # the same share of units survives process_rows under the mapping the first answer describes
+    fields = {f: Missing() for f in FIELDS} | {f: Column(h) for h, f in targets.items()}
+    version = store.save_mapping(SupplierMapping("U", fields, tuple(headers)))
+    store.confirm_mapping("U", version, by="Tester")
+    accepted = process_rows(store, "U", unit_rows).accepted
+    assert [r.weight_unit.value for r in accepted] == ["kg", None, None]
 
 def test_rule_2_a_confirmed_mapping_is_returned_without_an_llm_call(store, b):
     confirmed = b_mapping(store, supplier_article_number="Art.-Nr.", name="Kurztext")

@@ -3,6 +3,9 @@ read whose cell in the proposed column passes the checks process_rows applies to
 the proposed field. Plain code on the deterministic side; the model's
 self-report never enters it."""
 
+from collections import Counter
+
+from stammdaten.mapping import STORE_KEY
 from stammdaten.normalise import normalise_price, normalise_text, normalise_weight
 from stammdaten.reader import RawCell, RawRow
 from stammdaten.record import FIELDS
@@ -36,11 +39,25 @@ def _missing(cell: RawCell | None) -> bool:
     return cell is None or cell.cell_type == "e" or (cell.cell_type == "s" and not cell.value.strip())
 
 
-def column_confidence(target: str, header: str, rows: list[RawRow]) -> float:
+def column_confidence(target: str, header: str, rows: list[RawRow], weight_headers: list[str] = ()) -> float:
+    """`weight_headers` are the columns proposed for the weight: process_rows
+    empties the weight unit wherever the weight is missing (D29 amended)."""
     if target not in CHECKS:
         raise ValueError(f"{target!r} has no check, so no Confidence")
     if not rows:
         raise ValueError("no rows read, so no Confidence")
     check = CHECKS[target]
-    passed = sum(1 for row in rows if not _missing(cell := row.cells.get(header)) and check(cell))
-    return passed / len(rows)
+    # D22: process_rows rejects a store key whose text repeats in the column
+    seen = Counter(c.value for row in rows if (c := row.cells.get(header)) is not None and c.cell_type == "s")
+
+    def passes(row: RawRow) -> bool:
+        cell = row.cells.get(header)
+        if _missing(cell) or not check(cell):
+            return False
+        if target == STORE_KEY and cell.cell_type == "s" and seen[cell.value] > 1:
+            return False
+        if target == "weight_unit":
+            return any(not _missing(w := row.cells.get(h)) and CHECKS["weight"](w) for h in weight_headers)
+        return True
+
+    return sum(1 for row in rows if passes(row)) / len(rows)

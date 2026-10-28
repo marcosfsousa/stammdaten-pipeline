@@ -85,10 +85,11 @@ def propose_mapping(store: Store, llm: LLM, supplier: str, headers: list[str],
     answered = {m["column"]: m for m in result["mappings"]}
     _check_columns([m["column"] for m in result["mappings"]], headers, store, supplier)
 
+    weight_headers = [h for h in headers if answered[h]["field"] == "weight"]
     proposals = []
     for header in headers:
         target, self_report = answered[header]["field"], answered[header]["self_report"]
-        confidence = None if target == NONE else column_confidence(target, header, rows)
+        confidence = None if target == NONE else column_confidence(target, header, rows, weight_headers)
         proposals.append(MappingProposal(header, target, self_report, confidence))
         store.log_stage("mapping_proposal", {
             "supplier": supplier, "prompt_version": PROMPT_VERSION, "column": header,

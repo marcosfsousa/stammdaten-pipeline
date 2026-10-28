@@ -31,7 +31,7 @@ def test_confidence_is_the_share_of_rows_read_whose_cell_passes():
                                                    None, ("  ", "s"))) == 0.25
 
 
-TEXT_FIELDS = ("manufacturer", "name", "currency", "unit", "weight_unit")
+TEXT_FIELDS = ("manufacturer", "name", "currency", "unit")  # weight_unit also needs a weight: test_propose.py
 
 
 @pytest.mark.parametrize("target, passing, failing", [
@@ -52,6 +52,14 @@ def test_each_target_counts_the_cells_its_check_passes(target, passing, failing)
 def test_an_error_cell_fails_although_its_text_would_pass_the_identifier_check():
     # D22: an error cell is missing, never text (the reader keeps #N/A as its value)
     assert column_confidence("supplier_article_number", HEADER, rows(("#N/A", "e"))) == 0
+
+
+def test_a_repeated_store_key_fails_as_process_rows_rejects_it():
+    # D22, D29 amended after the PR #48 review: a text value repeated in the store key's column
+    # rejects every row holding it; other identifiers have no such rule
+    repeated = rows(("A", "s"), ("A", "s"), ("B", "s"))
+    assert column_confidence("supplier_article_number", HEADER, repeated) == 1 / 3
+    assert column_confidence("manufacturer_part_number", HEADER, repeated) == 1
 
 
 @pytest.mark.parametrize("target", ["none", "colour", "net_purchase_price.PER", ""])
