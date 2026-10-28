@@ -94,6 +94,11 @@ class Store:
             )
         self._batch_id = None
 
+    def batch_status(self, batch_id: str) -> str | None:
+        """`open`, the status it was closed with, or None for no such batch."""
+        row = self.conn.execute("SELECT status FROM batches WHERE batch_id = ?", (batch_id,)).fetchone()
+        return None if row is None else row[0]
+
     def upsert(self, supplier: str, record: ArticleRecord) -> None:
         if self._batch_id is None:
             raise RuntimeError("upsert outside an open batch")

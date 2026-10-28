@@ -164,7 +164,7 @@ class MappingProposal:
 
 
 def fields_to_json(fields: dict[str, Entry]) -> str:
-    return json.dumps({field: _entry_to_dict(fields[field]) for field in FIELDS},
+    return json.dumps({field: entry_to_dict(fields[field]) for field in FIELDS},
                       ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
@@ -172,7 +172,7 @@ def fields_from_json(text: str) -> dict[str, Entry]:
     return {field: _entry_from_dict(field, data) for field, data in json.loads(text).items()}
 
 
-def _entry_to_dict(entry: Entry) -> dict:
+def entry_to_dict(entry: Entry) -> dict:
     if isinstance(entry, Column):
         return {"column": entry.header} | ({"per": entry.per} if entry.per is not None else {})
     if isinstance(entry, Constant):

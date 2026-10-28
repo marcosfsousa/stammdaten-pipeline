@@ -153,6 +153,17 @@ def test_batch_row_records_who_when_and_status(store):
     ]
 
 
+def test_batch_status_reads_the_batch_row(store):
+    finished = store.open_batch(started_by="marcos")
+    store.close_batch(status="finished")
+    failed = store.open_batch(started_by="marcos")
+    store.close_batch(status="failed")
+    still_open = store.open_batch(started_by="marcos")
+
+    assert [store.batch_status(b) for b in (finished, failed, still_open)] == ["finished", "failed", "open"]
+    assert store.batch_status("no-such-batch") is None
+
+
 def test_only_one_batch_open_at_a_time(store):
     store.open_batch(started_by="marcos")
     with pytest.raises(RuntimeError):

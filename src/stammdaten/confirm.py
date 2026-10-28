@@ -6,10 +6,92 @@ the model (rule 2)."""
 from dataclasses import dataclass
 
 from stammdaten.confidence import PER, TARGETS
-from stammdaten.mapping import NONE, Column, Constant, Entry, MappingProposal, Missing, SameAs, SupplierMapping
+from stammdaten.mapping import (NONE, Column, Constant, Entry, MappingProposal, MappingState, Missing, SameAs,
+                                SupplierMapping, entry_to_dict)
 from stammdaten.record import FIELDS
+from stammdaten.store import Store
 
 PRICE = "net_purchase_price"
+
+
+class ConfirmationRefused(ValueError):
+    """Nothing to confirm, or nothing that may be confirmed."""
+
+
+@dataclass(frozen=True)
+class LoggedProposals:
+    """One proposal run's Mapping Proposals for a Supplier, read back from its log."""
+
+    batch_id: str
+    prompt_version: str
+    headers: tuple[str, ...]  # as the proposal run read them, empty columns included
+    proposals: list[MappingProposal]
+
+
+def logged_proposals(store: Store, supplier: str, batch: str | None = None) -> LoggedProposals:
+    """The Mapping Proposals of the Supplier's latest finished proposal batch,
+    or of `batch` (D30). A proposal batch logged one `mapping_proposal` event
+    per header it read, in the headers' order."""
+    events = store.stage_events()
+    proposal_batches = list(dict.fromkeys(
+        e.batch_id for e in events if e.stage == "mapping_proposal" and e.payload["supplier"] == supplier))
+    if batch is None:
+        finished = [b for b in proposal_batches if store.batch_status(b) == "finished"]
+        if not finished:
+            raise ConfirmationRefused(f"no finished proposal batch for {supplier}")
+        batch = finished[-1]
+    else:
+        status = store.batch_status(batch)
+        if status is None:
+            raise ConfirmationRefused(f"no batch {batch!r}")
+        if status != "finished":
+            raise ConfirmationRefused(f"batch {batch} is {status}, not finished")
+        if batch not in proposal_batches:
+            raise ConfirmationRefused(f"batch {batch} holds no Mapping Proposals for {supplier}")
+
+    reads = [e.payload for e in events if e.batch_id == batch and e.stage == "read"]
+    logged = [e.payload for e in events if e.batch_id == batch and e.stage == "mapping_proposal"
+              and e.payload["supplier"] == supplier]
+    headers = tuple(reads[-1]["headers"]) if reads else ()
+    if [p["column"] for p in logged] != list(headers):
+        raise ConfirmationRefused(f"batch {batch}: the Mapping Proposals do not match the headers read")
+    versions = {p["prompt_version"] for p in logged}
+    if len(versions) != 1:
+        raise ConfirmationRefused(f"batch {batch}: Mapping Proposals from prompt versions {sorted(versions)}")
+    proposals = [MappingProposal(p["column"], p["field"], p["self_report"], p["confidence"]) for p in logged]
+    return LoggedProposals(batch, versions.pop(), headers, proposals)
+
+
+def confirm(store: Store, supplier: str, by: str, logged: LoggedProposals, answers: dict[str, str],
+            fills: dict[str, Entry]) -> SupplierMapping:
+    """The Mapping Confirmation (rule 7): log what the human made of each
+    proposal and of each field no column fills, then store the mapping as
+    confirmed by `by`, now. Everything is checked before anything is written."""
+    if not isinstance(by, str) or not by.strip():
+        raise ConfirmationRefused("a Mapping Confirmation needs a named human")
+    versions = store.mappings(supplier)
+    if versions and versions[-1].state is MappingState.CONFIRMED:
+        raise ConfirmationRefused(f"{supplier} already has confirmed mapping version {versions[-1].version}")
+    mapping = build_mapping(supplier, logged.headers, answers, fills)
+    done = reviews(logged.proposals, answers)
+
+    # log_stage refuses outside an open batch, before the mapping is stored
+    for review in done:
+        store.log_stage("mapping_review", {
+            "supplier": supplier, "proposal_batch": logged.batch_id, "prompt_version": logged.prompt_version,
+            "column": review.column, "proposed": review.proposed, "confidence": review.confidence,
+            "chosen": review.chosen, "corrected": review.corrected,
+        })
+    for field in FIELDS:
+        if field in fills:
+            store.log_stage("mapping_field_set", {"supplier": supplier, "field": field,
+                                                  "entry": entry_to_dict(fills[field])})
+    confirmed = store.confirm_mapping(supplier, store.save_mapping(mapping), by=by)
+    store.log_stage("mapping_confirmation", {
+        "supplier": supplier, "version": confirmed.version, "confirmed_by": confirmed.confirmed_by,
+        "confirmed_at": confirmed.confirmed_at, "proposal_batch": logged.batch_id,
+    })
+    return confirmed
 
 
 @dataclass(frozen=True)
