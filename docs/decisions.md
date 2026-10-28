@@ -450,8 +450,14 @@ Ruled by the author on 28.10.2026, before the code.
 - **Rule 2:** for a Supplier with a confirmed Supplier Mapping, proposing returns that mapping and makes no LLM call.
 - **Rule 1 tests:**
   - an answer naming a column not in the source is refused (above);
-  - a fake that maps `supplier_article_number` to B's `Preis` gets Confidence 0, and a mapping built from that proposal rejects every row in `process_rows` (`identifier.number_cell`). The model can choose a wrong column, but it can't put an identifier into a record.
+  - a fake that maps `supplier_article_number` to B's `Preis`: the model can choose a wrong column, but it can't put an identifier into a record.
   - Reason: in a column-mapping design the model's answer holds column names, never identifier values, so #15's "the fake proposes an identifier that isn't in the source" is read as these two cases.
+  - *Amended 28.10.2026, ruled by the author:* the first draft said the `Preis` case gives Confidence 0 and rejects every row. On B (seed 13) it doesn't. `Preis` holds 386 number cells, 8 empty cells and 6 text prices with a decimal comma (`price.decimal_comma` in `mess.json`, the same 6 rows), and a text cell passes the identifier check. So the test asserts:
+    - Confidence 6/400;
+    - a mapping built from that proposal rejects 394 rows in `process_rows` (386 `identifier.number_cell`, 8 `identifier.missing`);
+    - each of the 6 accepted rows has an article number equal to its source cell.
+
+    Rule 1 is about copying, not plausibility. Confidence puts the wrong column in the lowest band, where the human sees it in #16.
 - **The key:** `load_key()` moves from `scripts/record_groq.py` into `llm.py` (`GROQ_API_KEY`, then the gitignored `.env`), and the script imports it.
 - **Entry point:** `python -m stammdaten.propose`, on the LLM side, prints the proposals ranked by Confidence. `__main__.py` stays deterministic.
 
