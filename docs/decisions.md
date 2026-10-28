@@ -458,6 +458,19 @@ Ruled by the author on 28.10.2026, before the code.
     - each of the 6 accepted rows has an article number equal to its source cell.
 
     Rule 1 is about copying, not plausibility. Confidence puts the wrong column in the lowest band, where the human sees it in #16.
+- *Amended 28.10.2026 after the PR #48 review, ruled by the author:* **Confidence also applies the two rules of `process_rows` that look beyond the single cell.** The review found that Confidence checked each cell on its own. So a column that repeats a few values on every row scored top-band Confidence as the store key, while `process_rows` would reject every row as `identifier.duplicate` (D22). On B (seed 13) these columns scored as follows as `supplier_article_number`, before and after the fix:
+
+  | Column | Distinct values | Before | After |
+  |---|---|---|---|
+  | `Währung` | 1 | 100 % | 0 |
+  | `ME` | 5 | 100 % | 0 |
+  | `Warengruppe` | 40 | 100 % | 0 |
+  | `Hersteller` | 3 | 98.5 % | 0 |
+
+  - **Store key:** a text cell whose value appears more than once in the column fails, as `process_rows` counts it. Other identifiers have no such rule.
+  - **Weight unit:** a row passes only where a column proposed for `weight` holds a weight the weight check accepts, because `process_rows` empties the unit wherever the weight is missing. With no column proposed for `weight`, no row passes. With several, any of them counts, and the human picks one in #16.
+  - The price's quantity column stays the one recorded deviation (the price per one unit, above).
+  - `Art.-Nr.` (99.0 %), the `Preis` case (6/400) and every Confidence of the first real proposal for B are unchanged: B plants no duplicate article numbers.
 - **The key:** `load_key()` moves from `scripts/record_groq.py` into `llm.py` (`GROQ_API_KEY`, then the gitignored `.env`), and the script imports it.
 - **Entry point:** `python -m stammdaten.propose`, on the LLM side, prints the proposals ranked by Confidence. `__main__.py` stays deterministic.
 
