@@ -1,0 +1,197 @@
+"""Mapping Proposals (#15, D12, D13, D29), with a fake LLM, never the network.
+The model proposes a target for every column of B; Confidence comes from the
+values, and the self-report is logged but never used."""
+
+import json
+import sqlite3
+
+import jsonschema
+import pytest
+
+from stammdaten.confidence import column_confidence
+from stammdaten.eval.generator_b import HEADERS, SEED, generate
+from stammdaten.mapping import Column, Missing, SupplierMapping
+from stammdaten.propose import PROMPT_VERSION, SCHEMA, MappingProposal, ProposalRefused, propose_mapping
+from stammdaten.reader import read_xlsx
+from stammdaten.record import FIELDS
+from stammdaten.rows import process_rows
+from stammdaten.store import Store
+
+SUPPLIER = "B"
+# What a right answer for B looks like: both EANs as gtin, the human picks one in #16 (D29).
+TARGETS = {
+    "Art.-Nr.": "supplier_article_number", "Hersteller": "manufacturer",
+    "Herst.-Nr.": "manufacturer_part_number", "EAN": "gtin", "EAN Karton": "gtin",
+    "Kurztext": "name", "Preis": "net_purchase_price", "Preismenge": "net_purchase_price.per",
+    "Währung": "currency", "ME": "unit", "Gewicht kg": "weight", "Warengruppe": "none",
+}
+
+
+def answer(targets=TARGETS, self_report="high"):
+    return {"mappings": [{"column": c, "field": f, "self_report": self_report} for c, f in targets.items()]}
+
+
+class FakeLLM:
+    """Returns a set answer, checked against the schema as GroqLLM checks it (D28)."""
+
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def complete_json(self, *, prompt_version, messages, schema):
+        self.calls.append({"prompt_version": prompt_version, "messages": messages, "schema": schema})
+        jsonschema.Draft202012Validator(schema).validate(self.result)
+        return self.result
+
+
+class NoCallLLM:
+    def complete_json(self, **_):
+        raise AssertionError("rule 2: no LLM call for a Supplier with a confirmed mapping")
+
+
+@pytest.fixture(scope="module")
+def b_path(tmp_path_factory):
+    path = tmp_path_factory.mktemp("b") / "b.xlsx"
+    path.write_bytes(generate(SEED)["workbook"])
+    return path
+
+
+@pytest.fixture
+def store():
+    s = Store(sqlite3.connect(":memory:"))
+    s.open_batch("tester")
+    return s
+
+
+@pytest.fixture
+def b(store, b_path):
+    return read_xlsx(b_path, store)
+
+
+def events(store, stage):
+    return [e.payload for e in store.stage_events() if e.stage == stage]
+
+
+def test_every_column_assigned_to_a_field_gets_a_value_based_confidence(store, b):
+    reversed_answer = dict(reversed(TARGETS.items()))  # the source's order, whatever the model's
+    proposals = propose_mapping(store, FakeLLM(answer(reversed_answer)), SUPPLIER, HEADERS, b)
+    assert proposals == [
+        MappingProposal(column, target, "high",
+                        None if target == "none" else column_confidence(target, column, b))
+        for column, target in TARGETS.items()
+    ]
+    assert [p.column for p in proposals] == HEADERS  # in the source's order
+
+
+def test_one_mapping_proposal_event_per_column(store, b):
+    proposals = propose_mapping(store, FakeLLM(answer()), SUPPLIER, HEADERS, b)
+    assert events(store, "mapping_proposal") == [
+        {"supplier": SUPPLIER, "prompt_version": PROMPT_VERSION, "column": p.column,
+         "field": p.target, "confidence": p.confidence, "self_report": p.self_report}
+        for p in proposals
+    ]
+
+
+def test_the_self_report_is_logged_and_has_no_effect_on_confidence(store, b):
+    high = propose_mapping(store, FakeLLM(answer(self_report="high")), SUPPLIER, HEADERS, b)
+    low = propose_mapping(store, FakeLLM(answer(self_report="low")), SUPPLIER, HEADERS, b)
+    assert [p.confidence for p in high] == [p.confidence for p in low]
+    assert {e["self_report"] for e in events(store, "mapping_proposal")} == {"high", "low"}
+
+
+def test_one_call_with_the_prompt_version_and_the_headers_only(store, b):
+    llm = FakeLLM(answer())
+    propose_mapping(store, llm, SUPPLIER, HEADERS, b)
+    [call] = llm.calls
+    assert call["prompt_version"] == PROMPT_VERSION == "column-mapping/1"
+    assert call["schema"] == SCHEMA
+    assert call["messages"][-1]["content"] == "Column headers: " + json.dumps(HEADERS, ensure_ascii=False)
+    sent = json.dumps(call["messages"], ensure_ascii=False)
+    # D29: headers only, no cell value of a row (short values like "Stk" could match the prompt's own words)
+    for cell in b[0].cells.values():
+        if cell.cell_type == "s" and len(cell.value) > 4:
+            assert cell.value not in sent
+
+
+def test_the_schema_meets_strict_mode():
+    # Groq's strict mode: every object lists all its properties as required, and no others
+    def objects(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                yield node
+            for value in node.values():
+                yield from objects(value)
+    found = list(objects(SCHEMA))
+    assert len(found) == 2
+    for obj in found:
+        assert obj["additionalProperties"] is False
+        assert sorted(obj["required"]) == sorted(obj["properties"])
+
+
+def without(column):
+    return {c: f for c, f in TARGETS.items() if c != column}
+
+
+@pytest.mark.parametrize("targets, unknown, missing, duplicate", [
+    # D29: rule 1 in column form, a column the source doesn't hold, never matched loosely
+    pytest.param({**without("Währung"), "Waehrung": "currency"}, 1, ["Währung"], [], id="renamed"),
+    pytest.param({**TARGETS, "Rabatt": "none"}, 1, [], [], id="extra"),
+    pytest.param(without("ME"), 0, ["ME"], [], id="left-out"),
+])
+def test_an_answer_that_doesnt_name_every_header_once_is_refused(store, b, targets, unknown, missing, duplicate):
+    with pytest.raises(ProposalRefused):
+        propose_mapping(store, FakeLLM(answer(targets)), SUPPLIER, HEADERS, b)
+    assert events(store, "mapping_proposal") == []
+    # names of source headers only; a column the model made up is counted, never logged (D28)
+    assert events(store, "mapping_proposal_refused") == [
+        {"supplier": SUPPLIER, "prompt_version": PROMPT_VERSION,
+         "unknown": unknown, "missing": missing, "duplicate": duplicate}]
+
+
+def test_a_header_named_twice_is_refused(store, b):
+    twice = answer()
+    twice["mappings"].append({"column": "EAN", "field": "none", "self_report": "low"})
+    with pytest.raises(ProposalRefused):
+        propose_mapping(store, FakeLLM(twice), SUPPLIER, HEADERS, b)
+    assert events(store, "mapping_proposal") == []
+    assert events(store, "mapping_proposal_refused")[0]["duplicate"] == ["EAN"]
+
+
+def test_no_rows_read_are_refused_before_any_call(store):
+    llm = FakeLLM(answer())
+    with pytest.raises(ValueError, match="no rows"):
+        propose_mapping(store, llm, SUPPLIER, HEADERS, [])
+    assert llm.calls == []
+
+
+def b_mapping(store, **columns):
+    """A confirmed mapping for B reading only the given fields from columns."""
+    fields = {f: Column(columns[f]) if f in columns else Missing() for f in FIELDS}
+    version = store.save_mapping(SupplierMapping(SUPPLIER, fields, tuple(HEADERS)))
+    return store.confirm_mapping(SUPPLIER, version, by="Tester")
+
+
+def test_rule_2_a_confirmed_mapping_is_returned_without_an_llm_call(store, b):
+    confirmed = b_mapping(store, supplier_article_number="Art.-Nr.", name="Kurztext")
+    assert propose_mapping(store, NoCallLLM(), SUPPLIER, HEADERS, b) == confirmed
+    assert events(store, "mapping_proposal") == []
+    assert events(store, "llm_call") == []
+
+
+def test_rule_1_a_wrong_identifier_column_can_only_copy_from_the_source(store, b):
+    # D29 amended: B's Preis holds 386 number cells, 8 empty ones and 6 text prices (price.decimal_comma)
+    wrong = {**TARGETS, "Art.-Nr.": "none", "Preis": "supplier_article_number"}
+    proposals = propose_mapping(store, FakeLLM(answer(wrong)), SUPPLIER, HEADERS, b)
+    assert next(p for p in proposals if p.column == "Preis").confidence == 6 / 400
+
+    b_mapping(store, supplier_article_number="Preis", name="Kurztext")
+    result = process_rows(store, SUPPLIER, b)
+    rejected = [r for r in result.rejections if r.field == "supplier_article_number"]
+    assert len({r.row for r in rejected}) == 394
+    assert [r.rule for r in rejected].count("identifier.number_cell") == 386
+    assert [r.rule for r in rejected].count("identifier.missing") == 8
+    assert len(result.accepted) == 6
+    by_row = {row.row: row for row in b}
+    for record in result.accepted:
+        value = record.supplier_article_number
+        assert value.value == by_row[value.source.row].cells["Preis"].value
