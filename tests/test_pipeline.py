@@ -259,6 +259,39 @@ def test_an_unconfirmed_mapping_stops_the_run(store, tmp_path):
     assert "read" not in stages(store)
 
 
+# --- a mapping confirmed in the store, with no mapping file (#16, D30)
+
+
+def run_stored(store, out):
+    return run(store, supplier="WAGO", input_path=FIXTURE, pin=FIXTURE_PIN, mapping_file=None,
+               out_path=out, started_by="tester")
+
+
+def test_a_run_can_take_the_mapping_confirmed_in_the_store(store, tmp_path):
+    run_fixture(store, tmp_path / "from_file.csv")
+    versions = store.mappings("WAGO")
+    result = run_stored(store, tmp_path / "from_store.csv")
+
+    assert store.mappings("WAGO") == versions  # no mapping stored by the run
+    assert (tmp_path / "from_store.csv").read_bytes() == (tmp_path / "from_file.csv").read_bytes()
+    events = [e for e in store.stage_events() if e.batch_id == result.batch_id]
+    order = [e.stage for e in events if e.stage not in ("reject", "export_reject", "export_warning")]
+    assert order == ["hash_check", "read", "mapping", "normalise", "export", "export_check", "run"]
+    assert batch_status(store, result.batch_id) == "finished"
+
+
+@pytest.mark.parametrize("stored", ["nothing", "unconfirmed"])
+def test_no_confirmed_mapping_in_the_store_stops_the_run_before_reading(store, tmp_path, stored):
+    from stammdaten.mapping import UnconfirmedMapping, load_mapping_file
+    if stored == "unconfirmed":
+        store.save_mapping(load_mapping_file(WAGO_TOML)[0])
+    with pytest.raises(UnconfirmedMapping):
+        run_stored(store, tmp_path / "ameise.csv")
+    assert "read" not in stages(store)
+    assert not (tmp_path / "ameise.csv").exists()
+    assert store.conn.execute("SELECT status FROM batches").fetchall() == [("failed",)]
+
+
 # --- criterion 2: zero LLM calls (rule 2), tested as no network (D24)
 
 
@@ -347,6 +380,26 @@ def test_the_command_reports_an_unconfirmed_mapping(tmp_path, capsys):
     assert code == 1
     assert "not confirmed" in capsys.readouterr().err
     assert failed_batches(db) == [("failed",)]
+
+
+def test_the_command_runs_on_the_stored_mapping(tmp_path, capsys):
+    run_command(tmp_path)  # confirms A's mapping file into the store
+    code, db = run_command(tmp_path, "--stored-mapping")
+    assert code == 0
+    assert "read 31, accepted 30, rejected 1, written 30" in capsys.readouterr().out
+    assert len(Store.open(db).mappings("WAGO")) == 1
+
+
+def test_the_command_reports_no_stored_mapping(tmp_path, capsys):
+    code, db = run_command(tmp_path, "--stored-mapping")
+    assert code == 1
+    assert capsys.readouterr().err.startswith("Run failed (UnconfirmedMapping): WAGO has no Supplier Mapping")
+    assert failed_batches(db) == [("failed",)]
+
+
+def test_the_command_takes_a_mapping_file_or_the_stored_mapping_not_both(tmp_path):
+    with pytest.raises(SystemExit):
+        run_command(tmp_path, "--mapping", str(WAGO_TOML), "--stored-mapping")
 
 
 def test_the_command_reports_a_file_the_reader_refuses(tmp_path, capsys):

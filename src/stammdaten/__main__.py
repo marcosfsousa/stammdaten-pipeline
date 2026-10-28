@@ -26,7 +26,11 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     r.add_argument("--supplier", default="WAGO")
     r.add_argument("--input", type=Path, default=ROOT / "input/EURO-Preisliste-202620-V0926.xlsx")
     r.add_argument("--pin", type=Path, default=PACKAGE / "eval/ground_truth/wago_v0926.source.toml")
-    r.add_argument("--mapping", type=Path, default=PACKAGE / "suppliers/wago_v0926.toml")
+    mapping = r.add_mutually_exclusive_group()
+    mapping.add_argument("--mapping", type=Path, default=PACKAGE / "suppliers/wago_v0926.toml",
+                         help="a mapping file a human confirmed")
+    mapping.add_argument("--stored-mapping", action="store_true",
+                         help="the mapping already confirmed in the store, e.g. by `confirm`")
     r.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
     r.add_argument("--out", type=Path, default=ROOT / "out/wago_v0926_ameise.csv")
     r.add_argument("--currency", default="EUR")
@@ -49,7 +53,8 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     store = Store.open(args.db)
     try:
         result = run(store, supplier=args.supplier, input_path=args.input, pin=load_pin(args.pin),
-                     mapping_file=args.mapping, out_path=args.out, started_by=args.by, currency=args.currency)
+                     mapping_file=None if args.stored_mapping else args.mapping, out_path=args.out,
+                     started_by=args.by, currency=args.currency)
     except REFUSALS as e:
         print(f"Run failed ({type(e).__name__}): {e}", file=sys.stderr)
         return 1
