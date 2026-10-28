@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from stammdaten.ameise import check_ameise_file, export_ameise
-from stammdaten.mapping import UnconfirmedMapping, store_confirmed_file
+from stammdaten.mapping import MappingState, UnconfirmedMapping, store_confirmed_file
 from stammdaten.reader import read_xlsx
 from stammdaten.rows import process_rows
 from stammdaten.store import Store
@@ -52,13 +52,18 @@ class RunResult:
     rejected_at_export: int
 
 
-def run(store: Store, *, supplier: str, input_path: Path, pin: Pin, mapping_file: Path,
+def run(store: Store, *, supplier: str, input_path: Path, pin: Pin, mapping_file: Path | None,
         out_path: Path, started_by: str, currency: str = "EUR") -> RunResult:
+    """`mapping_file` is a mapping file a human confirmed; None takes the mapping
+    already confirmed in the store, e.g. by `python -m stammdaten confirm` (D30)."""
     input_path, out_path = Path(input_path), Path(out_path)
     batch_id = store.open_batch(started_by)
     try:
         _check_pin(store, input_path, pin)
-        store_confirmed_file(store, mapping_file)  # raises unless a human confirmed it (rule 7)
+        if mapping_file is None:
+            _check_stored(store, supplier)
+        else:
+            store_confirmed_file(store, mapping_file)  # raises unless a human confirmed it (rule 7)
         rows = read_xlsx(input_path, store)
         _check_read(store, batch_id, input_path, pin)
         result = process_rows(store, supplier, rows)
@@ -71,6 +76,16 @@ def run(store: Store, *, supplier: str, input_path: Path, pin: Pin, mapping_file
         raise
     store.close_batch("finished")
     return RunResult(batch_id, out_path, **counts)
+
+
+def _check_stored(store: Store, supplier: str) -> None:
+    """Refuse before reading, as an unconfirmed mapping file is. process_rows
+    asks the store again and logs the version it uses (rule 2)."""
+    versions = store.mappings(supplier)
+    if not versions:
+        raise UnconfirmedMapping(f"{supplier} has no Supplier Mapping")
+    if versions[-1].state is not MappingState.CONFIRMED:
+        raise UnconfirmedMapping(f"{supplier} mapping version {versions[-1].version} is not confirmed")
 
 
 def _check_pin(store: Store, path: Path, pin: Pin) -> None:

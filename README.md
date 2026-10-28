@@ -60,7 +60,23 @@ This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash 
 python -m stammdaten.propose
 ```
 
-For a Supplier with no confirmed Supplier Mapping, by default B's generated file (setup step for generator B), the model proposes a field for every column (D29). It is one call to Groq and needs `GROQ_API_KEY`, set in the environment or in the gitignored `.env` at the repo root. The command prints the proposals highest Confidence first; Confidence is the share of rows whose cell passes the proposed field's checks. Every proposal is logged to `out/stammdaten.sqlite` under one batch ID. A Supplier that already has a confirmed mapping gets no call and no proposal (rule 2). An answer that doesn't name every column exactly once is refused: the command exits 1 and the batch is marked `failed`. Proposals aren't used until a human confirms a mapping (#16).
+For a Supplier with no confirmed Supplier Mapping, by default B's generated file (setup step for generator B), the model proposes a field for every column (D29). It is one call to Groq and needs `GROQ_API_KEY`, set in the environment or in the gitignored `.env` at the repo root. The command prints the proposals highest Confidence first; Confidence is the share of rows whose cell passes the proposed field's checks. Every proposal is logged to `out/stammdaten.sqlite` under one batch ID. A Supplier that already has a confirmed mapping gets no call and no proposal (rule 2). An answer that doesn't name every column exactly once is refused: the command exits 1 and the batch is marked `failed`. Proposals aren't used until a human confirms a mapping (next section).
+
+## Mapping Confirmation
+
+```sh
+python -m stammdaten confirm --supplier B --by <your name>
+```
+
+A human reviews the Supplier's Mapping Proposals from its latest finished proposal batch (`--proposals <batch>` picks another) and confirms its Supplier Mapping (D30). It reads what the proposal run logged and makes no LLM call. The proposals are asked highest Confidence first: Enter accepts one, or type another field, `net_purchase_price.per` or `none`. Where two columns are left on one field, you pick one. Each field no column fills gets `constant <value>` (then `rule` or `lookup`), `same_as <field>` or `missing`; for B that is `weight_unit`, `constant kg`, `rule`. After a summary, only `y` stores the mapping as confirmed by `--by`, with the time. Anything else, or ending the input, stores nothing, and the command exits 1. Every answer is logged per proposal, so the eval can count corrections per Confidence band. A Supplier that already has a confirmed mapping is refused before the first question (rule 7).
+
+Then B runs like A, with the mapping confirmed in the store instead of a mapping file:
+
+```sh
+python -m stammdaten run --supplier B --input input/supplier_b/B-Preisliste-seed13.xlsx --pin src/stammdaten/eval/ground_truth/supplier_b.source.toml --stored-mapping --out out/supplier_b_ameise.csv
+```
+
+On seed 13 it reads 400 rows, accepts 361, rejects 39 and writes 361. A second `python -m stammdaten.propose` for B makes no call, since B's mapping is confirmed.
 
 ## Eval
 
