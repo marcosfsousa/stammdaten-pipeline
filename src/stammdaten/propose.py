@@ -10,19 +10,17 @@ import getpass
 import json
 import sys
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 
 from stammdaten.confidence import TARGETS, column_confidence
 from stammdaten.llm import LLM, GroqLLM, LLMError, load_key
-from stammdaten.mapping import SupplierMapping, UnconfirmedMapping
+from stammdaten.mapping import NONE, MappingProposal, SupplierMapping, UnconfirmedMapping
 from stammdaten.reader import RawRow, read_xlsx
 from stammdaten.record import FIELDS
 from stammdaten.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 PROMPT_VERSION = "column-mapping/1"
-NONE = "none"
 SELF_REPORTS = ("high", "medium", "low")
 
 SCHEMA = {
@@ -57,14 +55,6 @@ def messages(headers: list[str]) -> list[dict]:
             "spelt exactly as given, and say how sure you are as high, medium or low.")},
         {"role": "user", "content": "Column headers: " + json.dumps(headers, ensure_ascii=False)},
     ]
-
-
-@dataclass(frozen=True)
-class MappingProposal:
-    column: str
-    target: str
-    self_report: str  # logged, never used (D12)
-    confidence: float | None  # None for `none`: no field rule to check it against
 
 
 class ProposalRefused(ValueError):

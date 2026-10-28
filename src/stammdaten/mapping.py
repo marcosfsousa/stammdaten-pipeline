@@ -146,6 +146,20 @@ class SupplierMapping:
             raise ValueError("a proposed mapping has no confirmed_by or confirmed_at")
 
 
+NONE = "none"  # a column proposed for no field
+
+
+@dataclass(frozen=True)
+class MappingProposal:
+    """One source column and what the model assigns it to (D29): a field,
+    `net_purchase_price.per` or `none`. Made on the LLM side, read on both."""
+
+    column: str
+    target: str
+    self_report: str  # logged, never used (D12)
+    confidence: float | None  # None for `none`: no field rule to check it against
+
+
 # --- storage form
 
 
