@@ -27,6 +27,18 @@ class LoggedProposals:
     headers: tuple[str, ...]  # as the proposal run read them, empty columns included
     proposals: list[MappingProposal]
 
+    def __post_init__(self):
+        # Headers a Supplier Mapping refuses whatever the answers: refused here,
+        # before the first prompt, not on every pass of the review (PR #49 review).
+        for header in self.headers:
+            if not isinstance(header, str) or not header.strip():
+                raise ConfirmationRefused(f"batch {self.batch_id}: header {header!r} is not named, "
+                                          "so no Supplier Mapping can hold it")
+        repeated = [h for h in dict.fromkeys(self.headers) if self.headers.count(h) > 1]
+        if repeated:
+            raise ConfirmationRefused(f"batch {self.batch_id}: header {repeated[0]!r} is repeated, "
+                                      "so no Supplier Mapping can hold it")
+
 
 def logged_proposals(store: Store, supplier: str, batch: str | None = None) -> LoggedProposals:
     """The Mapping Proposals of the Supplier's latest finished proposal batch,
@@ -67,8 +79,7 @@ def confirm(store: Store, supplier: str, by: str, logged: LoggedProposals, answe
     """The Mapping Confirmation (rule 7): log what the human made of each
     proposal and of each field no column fills, then store the mapping as
     confirmed by `by`, now. Everything is checked before anything is written."""
-    if not isinstance(by, str) or not by.strip():
-        raise ConfirmationRefused("a Mapping Confirmation needs a named human")
+    require_named(by)
     refuse_if_confirmed(store, supplier)
     mapping = build_mapping(supplier, logged.headers, answers, fills)
     done = reviews(logged.proposals, answers)
@@ -160,6 +171,11 @@ def build_mapping(supplier: str, headers: list[str], answers: dict[str, str],
     return SupplierMapping(supplier, fields, headers)
 
 
+def require_named(by) -> None:
+    if not isinstance(by, str) or not by.strip():
+        raise ConfirmationRefused("a Mapping Confirmation needs a named human")
+
+
 def refuse_if_confirmed(store: Store, supplier: str) -> None:
     """Rule 7: one Mapping Confirmation per Supplier. A changed format is schema
     drift detection's to find (D30), not a second confirmation's."""
@@ -175,6 +191,7 @@ def interact(logged: LoggedProposals, by: str, ask, say) -> tuple[dict[str, str]
     """Ask the human about every proposal, the fields no column fills, and the
     confirmation. Returns the answers and fills to confirm, or None if the
     human doesn't confirm. Writes nothing."""
+    require_named(by)  # refused before the first prompt, not after the last (PR #49 review)
     ranked = sorted(logged.proposals, key=lambda p: (p.confidence is None, -(p.confidence or 0)))
     say(f"Mapping Proposals from batch {logged.batch_id} ({logged.prompt_version}), highest Confidence first")
     say("Confidence\tColumn\tField\tSelf-report")

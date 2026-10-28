@@ -7,7 +7,8 @@ import sqlite3
 import pytest
 
 from stammdaten.confidence import PER
-from stammdaten.confirm import ConfirmationRefused, build_mapping, confirm, interact, logged_proposals, reviews
+from stammdaten.confirm import (ConfirmationRefused, LoggedProposals, build_mapping, confirm, interact,
+                                logged_proposals, reviews)
 from stammdaten.eval.generator_b import HEADERS, SEED, generate
 from stammdaten.mapping import (NONE, Column, Constant, MappingProposal, MappingState, Missing, SameAs,
                                 SupplierMapping)
@@ -258,6 +259,39 @@ def test_proposals_not_matching_the_headers_read_are_refused(store, propose):
                        "AND json_extract(payload, '$.column') = 'ME'")
     with pytest.raises(ConfirmationRefused, match=f"{batch_id}.*do not match the headers"):
         logged_proposals(store, SUPPLIER)
+
+
+# PR #49 review: a refusal no answer can fix is found before the first prompt, not after.
+
+
+def log_proposal_batch(store, headers):
+    """A proposal batch as propose_mapping logs it, for headers the generator can't make."""
+    batch_id = store.open_batch("tester")
+    store.log_stage("read", {"headers": list(headers)})
+    for header in headers:
+        store.log_stage("mapping_proposal", {"supplier": SUPPLIER, "prompt_version": PROMPT_VERSION,
+                                             "column": header, "field": NONE, "confidence": None,
+                                             "self_report": "low"})
+    store.close_batch()
+    return batch_id
+
+
+@pytest.mark.parametrize("headers, problem", [
+    (["Art.-Nr.", " ", "Kurztext"], r"' ' is not named"),
+    (["Art.-Nr.", "", "Kurztext"], r"'' is not named"),
+    (["Art.-Nr.", "EAN", "EAN"], r"'EAN' is repeated"),
+])
+def test_headers_no_mapping_can_hold_are_refused_when_read(store, headers, problem):
+    # the reader keeps a whitespace-only header; SupplierMapping refuses it whatever the answers
+    batch_id = log_proposal_batch(store, headers)
+    with pytest.raises(ConfirmationRefused, match=f"{batch_id}.*{problem}"):
+        logged_proposals(store, SUPPLIER)
+
+
+def test_logged_proposals_never_hold_such_headers():
+    proposals = [MappingProposal(h, NONE, "low", None) for h in ("Art.-Nr.", " ")]
+    with pytest.raises(ConfirmationRefused, match="' ' is not named"):
+        LoggedProposals("b", PROMPT_VERSION, ("Art.-Nr.", " "), proposals)
 
 
 # --- the confirmation itself
@@ -569,6 +603,34 @@ def test_no_proposals_is_refused(tmp_path, capsys):
 def test_a_named_proposal_batch(db, capsys):
     assert confirm_command(db, Human(), "--proposals", "no-such-batch") == 1
     assert "no-such-batch" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("by", ["", "   "])
+def test_a_blank_name_is_refused_before_any_prompt(logged, by):
+    human = Human()
+    with pytest.raises(ConfirmationRefused, match="named human"):
+        interact(logged, by, human, lambda line: None)
+    assert human.prompts == []
+
+
+def test_the_command_refuses_a_blank_name_before_any_prompt(db, capsys):
+    from stammdaten.__main__ import main
+    human = Human()
+    assert main(["confirm", "--supplier", SUPPLIER, "--by", "   ", "--db", str(db)], ask=human) == 1
+    assert human.prompts == []
+    assert "named human" in capsys.readouterr().err
+    assert Store.open(db).conn.execute("SELECT COUNT(*) FROM batches").fetchone() == (1,)  # the proposal batch
+
+
+def test_the_command_refuses_headers_no_mapping_can_hold_before_any_prompt(tmp_path, capsys):
+    db = tmp_path / "stammdaten.sqlite"
+    store = Store.open(db)
+    log_proposal_batch(store, ["Art.-Nr.", " ", "Kurztext"])
+    store.conn.close()
+    human = Human()
+    assert confirm_command(db, human) == 1
+    assert human.prompts == []
+    assert "' ' is not named" in capsys.readouterr().err
 
 
 def test_a_confirmation_refused_after_the_prompts_fails_its_batch(db, capsys, monkeypatch):
