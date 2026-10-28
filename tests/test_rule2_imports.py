@@ -12,7 +12,7 @@ import pytest
 import stammdaten
 
 PACKAGE_DIR = Path(stammdaten.__file__).parent
-LLM_SIDE = {"stammdaten.llm"}
+LLM_SIDE = {"stammdaten.llm", "stammdaten.propose"}
 
 
 def module_name(path: Path) -> str:

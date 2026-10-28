@@ -54,6 +54,14 @@ python -m stammdaten run
 
 This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash check, read, the confirmed Supplier Mapping, normalisation, validation, upsert, export and export validation. It writes `out/wago_v0926_ameise.csv` and logs every stage to `out/stammdaten.sqlite`, then prints the rows read, accepted, rejected, written and rejected at export. If the file doesn't match the pin, or export validation refuses the CSV, the run exits 1 and the batch is marked `failed`. `python -m stammdaten run --help` lists the options for another file, mapping or output path.
 
+## Mapping Proposals
+
+```sh
+python -m stammdaten.propose
+```
+
+For a Supplier with no confirmed Supplier Mapping, by default B's generated file (setup step for generator B), the model proposes a field for every column (D29). It is one call to Groq and needs `GROQ_API_KEY`, set in the environment or in the gitignored `.env` at the repo root. The command prints the proposals highest Confidence first; Confidence is the share of rows whose cell passes the proposed field's checks. Every proposal is logged to `out/stammdaten.sqlite` under one batch ID. A Supplier that already has a confirmed mapping gets no call and no proposal (rule 2). An answer that doesn't name every column exactly once is refused: the command exits 1 and the batch is marked `failed`. Proposals aren't used until a human confirms a mapping (#16).
+
 ## Eval
 
 ```sh
