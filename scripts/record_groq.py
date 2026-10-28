@@ -14,13 +14,12 @@ meant to show is reported and not saved; the script then exits 1.
 
 import hashlib
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from stammdaten.eval.generator_b import HEADERS
-from stammdaten.llm import MODEL_ID, TIMEOUT_S, build_request, urllib_transport
+from stammdaten.llm import MODEL_ID, TIMEOUT_S, build_request, load_key, urllib_transport
 from stammdaten.record import FIELDS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,18 +61,6 @@ VIOLATION_MESSAGES = [
         "strings, and a key 'count' with how many there are. Use no other keys.")},
     MAPPING_MESSAGES[1],
 ]
-
-
-def load_key() -> str | None:
-    if os.environ.get("GROQ_API_KEY"):
-        return os.environ["GROQ_API_KEY"]
-    env = ROOT / ".env"
-    if env.exists():
-        for line in env.read_text(encoding="utf-8").splitlines():
-            name, sep, value = line.partition("=")
-            if sep and name.strip() == "GROQ_API_KEY":
-                return value.strip().strip('"').strip("'")
-    return None
 
 
 def content_of(body: bytes) -> tuple[str | None, str | None]:
@@ -192,7 +179,7 @@ def main(argv: list[str]) -> int:
     elif argv:
         print(__doc__)
         return 2
-    key = load_key()
+    key = load_key(ROOT / ".env")
     if not key:
         print("No key: set GROQ_API_KEY or fill it in .env")
         return 1

@@ -493,3 +493,33 @@ def test_the_transport_lets_a_connection_failure_through(monkeypatch):
 
 def test_the_adapter_satisfies_the_interface_pipeline_tests_fake(batch_store):
     assert isinstance(GroqLLM(batch_store, KEY, transport=Replay(response_of("valid"))), LLM)
+
+
+# --- the key (D28, D29): GROQ_API_KEY first, then the gitignored .env file
+
+
+@pytest.fixture
+def env_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    return tmp_path / "test.env"
+
+
+def test_the_environment_variable_comes_before_the_file(env_file, monkeypatch):
+    env_file.write_text("GROQ_API_KEY=from-file\n", encoding="utf-8")
+    monkeypatch.setenv("GROQ_API_KEY", "from-environment")
+    assert llm.load_key(env_file) == "from-environment"
+
+
+def test_an_empty_environment_variable_falls_back_to_the_file(env_file, monkeypatch):
+    env_file.write_text("GROQ_API_KEY=from-file\n", encoding="utf-8")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    assert llm.load_key(env_file) == "from-file"
+
+
+def test_the_file_line_is_found_among_others_and_unquoted(env_file):
+    env_file.write_text('OTHER=x\nGROQ_API_KEY_OLD=old\n GROQ_API_KEY = "from-file"\n', encoding="utf-8")
+    assert llm.load_key(env_file) == "from-file"
+
+
+def test_no_variable_and_no_file_give_no_key(env_file):
+    assert llm.load_key(env_file) is None

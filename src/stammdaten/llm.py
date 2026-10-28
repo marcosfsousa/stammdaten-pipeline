@@ -4,10 +4,12 @@ One hosted model behind a thin interface; no deterministic module imports it
 
 import hashlib
 import json
+import os
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 import jsonschema
@@ -22,6 +24,18 @@ USER_AGENT = "stammdaten-pipeline/0.1"
 TIMEOUT_S = 60
 USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens")
 
+
+
+def load_key(env_file: Path) -> str | None:
+    """GROQ_API_KEY from the environment, else from the gitignored .env file (D28)."""
+    if os.environ.get("GROQ_API_KEY"):
+        return os.environ["GROQ_API_KEY"]
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            name, sep, value = line.partition("=")
+            if sep and name.strip() == "GROQ_API_KEY":
+                return value.strip().strip('"').strip("'")
+    return None
 
 @dataclass(frozen=True)
 class HttpRequest:
