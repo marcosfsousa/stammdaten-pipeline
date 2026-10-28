@@ -474,6 +474,28 @@ Ruled by the author on 28.10.2026, before the code.
 - **The key:** `load_key()` moves from `scripts/record_groq.py` into `llm.py` (`GROQ_API_KEY`, then the gitignored `.env`), and the script imports it.
 - **Entry point:** `python -m stammdaten.propose`, on the LLM side, prints the proposals ranked by Confidence. `__main__.py` stays deterministic.
 
+## 28.10.2026: Plan session 8
+
+**D30. Mapping Confirmation in the CLI (#16).**
+Ruled by the author on 28.10.2026, before the code.
+- **The confirmation reads the logged Mapping Proposals and makes no LLM call.** `python -m stammdaten confirm --supplier B --by <name>` takes the `mapping_proposal` events of the Supplier's latest finished proposal batch (`--proposals <batch>` names another). It is on the deterministic side and never imports `llm.py`; the rule 2 import test covers it. Proposing and confirming are two commands: `python -m stammdaten.propose`, then `confirm`.
+  - Alternative: confirm inside `stammdaten.propose`, straight after the call.
+  - Reason: the human step stays off the LLM side, and a confirmation the human abandons doesn't cost a second call.
+- **The interaction is line by line, with injectable input and output**, so tests drive it with scripted answers.
+  1. A table of the proposals ranked by Confidence: column, proposed field, Confidence (`-` for `none`), self-report.
+  2. One prompt per proposal in that order. Enter accepts; otherwise the human types a target from `TARGETS` (`net_purchase_price.per` included) or `none`. Any other answer is asked again.
+  3. Where two columns are left on one field, the human picks one; the other becomes `none`.
+  4. Every field no column fills is set by the human: a constant with its kind, `same_as <field>` or `missing`. An entry `SupplierMapping` refuses (a constant for an identifier or a number) is asked again, not a crash.
+  5. A summary of the whole mapping, then `Confirm as <by>? [y/N]`. Only `y` stores it, `save_mapping` and `confirm_mapping` in one batch; any other answer stores nothing.
+  - `--by` is required, with no default: the confirmation needs a named human (rule 7).
+  - A friendlier interface for owners who don't use a terminal is item 14 on the weeks 3–4 list.
+- **Corrections are logged per proposal.** One `mapping_review` stage event per proposal: supplier, proposal batch, prompt version, column, proposed field, Confidence, chosen field, `corrected`. A column that loses a pick between two columns for one field counts as corrected. A field set with no column logs one `mapping_field_set` event (field, entry); it corrects no proposal.
+- **`none` proposals stay out of the corrections per Confidence band.** Their `mapping_review` event carries Confidence `null`, and the eval reports how many of them were corrected as a separate count, not measured per band, as D29 treats their Confidence. `metrics.corrected_by_band` stays as it is; #18 applies the rule.
+- **A run can take a mapping already confirmed in the store.** `--mapping` becomes optional: without it, the run stores no mapping file, and `process_rows`' existing gate (`store.confirmed_mapping`) refuses a Supplier with no confirmed mapping. A keeps its mapping file; B runs with `--pin supplier_b.source.toml` and no mapping file.
+  - Alternative: `confirm` writes a mapping file for `run`. Reason against: a second copy of the confirmation. Whether #18 needs a file for its fresh eval store is decided there.
+  - The run does not compare the headers it read with the mapping's headers. That check belongs to schema drift detection (weeks 3–4 item 2).
+- **A second run makes zero LLM calls:** `run` takes no LLM, and `propose_mapping` returns the confirmed mapping without a call. The B end-to-end test asserts both with a fake LLM that counts calls.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
@@ -526,3 +548,4 @@ Plan sessions of 2 h each. Actual hours go into `docs/timelog.md`.
 11. Plausibility check on weights: V0926 holds text weights of 150 and 375 kg for WAGO parts, possibly in a different unit. Hard rule 3 and D20 pass them through as they stand, and the ground truth for A records them that way. A check would send implausible weights to Value Review instead of correcting them. *Added 21.10.2026 from the PR #24 review; it ranks last.*
 12. Coverage report with branch coverage, used to find untested paths, never as a target. Adopting it amends D16's "No coverage target". *Added 27.10.2026 from #42; it ranks last.*
 13. Mutation testing on validation, normalisation and the Ameise Exporter. It needs Linux CI or WSL. A surviving mutant is investigated, never an automatic reason to delete a test. *Added 27.10.2026 from #42; it ranks last.*
+14. A friendlier Mapping Confirmation for owners who don't use a terminal: the MVP's is a line-by-line CLI (D30). *Added 28.10.2026 from #16; it ranks last.*
