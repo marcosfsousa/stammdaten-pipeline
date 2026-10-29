@@ -93,10 +93,17 @@ Then run B again with the same command as above. The run applies the stored deci
 ## Eval
 
 ```sh
-python -m stammdaten eval
+python -m stammdaten.eval      # with the LLM step: one Groq call per Supplier, needs the key
+python -m stammdaten eval      # without it: every Supplier runs on its mapping file
 ```
 
-This runs every Supplier against its ground truth (D25), into a fresh store in `out/eval/<timestamp>/`, and prints identifier exact match, mapping accuracy per column and field accuracy per Field Kind. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's run is refused, or if its input file is missing. It refuses to start, also with exit 1, in a `--workdir` that already holds a store, or with two Suppliers of one name, since either would score records this run didn't produce. It is manual and never runs in CI.
+Both run A (WAGO V0926, `python scripts/fetch_v0926.py`) and B (`python -m stammdaten.eval.generator_b`) against their ground truth (D25, D32), into a fresh store in `out/eval/<timestamp>/`. A Supplier whose input is missing fails the eval, and the summary names the command that gets it.
+
+- **With the LLM step,** each Supplier's file is proposed (D29), then confirmed from its mapping file (`src/stammdaten/suppliers/`) by a scripted human logged as `eval:<by>`, and run on the stored mapping. Mapping accuracy compares the proposal with the mapping file, and corrections are counted per Confidence band from the confirmation's `mapping_review` events, `none` proposals apart (D30). The model, prompt version, request ID and tokens of each call are recorded with the numbers.
+- **Without it,** mapping accuracy is 100 % by construction, and corrections per band are not measured.
+- **Either way,** rows held for Value Review are decided from the ground truth (accept, another padding, or reject), recorded as `eval:<by>`, and the run repeated. The share of rows held, the items whose repair needed correcting, and B's Rejections against `expected_rejections.csv` are reported.
+
+The summary shows identifier exact match, mapping accuracy per column and field accuracy per Field Kind next to these. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's proposal, confirmation or run is refused, or if an input file is missing; the Rejections and the other metrics are reported, not gated. It refuses to start, also with exit 1, in a `--workdir` that already holds a store, or with two Suppliers of one name, since either would score records this run didn't produce. It is manual and never runs in CI.
 
 ## Data-file guard
 
