@@ -65,7 +65,7 @@ Plan session 8 is done (28.–29.10.2026; hours and any slip in the timelog). #1
 - **A** on V0926 is unchanged: 30,907 read, 30,900 accepted, 7 rejected, 0 held.
 - Confidence (D29) is unchanged: B's `EAN` stays at 362/400. GTINs stored as numbers, decided once per Supplier Mapping (JUNG), are item 15 on the weeks 3–4 list.
 
-Plan session 9 (29.10.2026; hours and any slip in the timelog). #18 is done (PR pending): D32, the eval on A and B with the LLM step.
+Plan session 9 (29.10.2026; hours and any slip in the timelog). #18 is done (PR #52): D32, the eval on A and B with the LLM step.
 - **Two commands.** `python -m stammdaten.eval` (new `src/stammdaten/eval/__main__.py`, on the LLM side) hands the deterministic harness a proposer. `python -m stammdaten eval` runs the same eval with no LLM step.
 - **Per Supplier, with the LLM step:** a proposal batch (pin, read, one call), then a scripted confirmation from the mapping file by `eval:<by>`, checked to give the file exactly before anything is written, then a run on the stored mapping. B's mapping truth is `src/stammdaten/suppliers/supplier_b.toml`, a copy of the author's confirmed version 1; a test holds its headers equal to the generator's.
 - **Held rows,** with or without the LLM step: decided from the ground truth (`metrics.value_review_truth`: accept, another padding, or reject), recorded as `eval:<by>`, and the run repeated. Scored on the last run.
