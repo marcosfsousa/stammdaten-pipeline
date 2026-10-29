@@ -69,6 +69,13 @@ def _imports_mess_tags(path: Path) -> bool:
     return False
 
 
+def _module_name(path: Path, root: Path) -> str:
+    """The dotted name a module under tests/ is imported by: `sub.helper` for
+    tests/sub/helper.py, `sub` for tests/sub/__init__.py (PR #51 review)."""
+    parts = path.relative_to(root).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
 def test_every_test_module_with_mess_tags_is_imported_here():
     # The link test sees only the tags of modules imported before it runs. A full
     # run collects every module first; run alone, this file must import them
@@ -78,9 +85,11 @@ def test_every_test_module_with_mess_tags_is_imported_here():
     # against this file's own imports, not sys.modules, which a full run fills
     # with every test module (PR #51 review).
     here = Path(__file__)
-    tagging = {p.stem for p in here.parent.rglob("*.py")
-               if p != here and p.stem != "mess_tags" and _imports_mess_tags(p)}
-    imported = {v.__name__ for v in globals().values() if isinstance(v, types.ModuleType)}
+    tagging = {_module_name(p, here.parent) for p in here.parent.rglob("*.py")
+               if p != here and _imports_mess_tags(p)}
+    names = [v.__name__ for v in globals().values() if isinstance(v, types.ModuleType)]
+    # Importing `sub.helper` runs `sub/__init__.py` too, so its packages count as imported.
+    imported = {".".join(n.split(".")[:i]) for n in names for i in range(1, n.count(".") + 2)}
     assert tagging and sorted(tagging - imported) == []
 
 
