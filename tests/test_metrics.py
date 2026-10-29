@@ -8,13 +8,17 @@ import pytest
 from stammdaten.eval.metrics import (
     assignments,
     corrected_by_band,
+    corrections,
     field_accuracy_by_kind,
     identifier_exact_match,
     mapping_accuracy,
+    rejection_match,
     review_share,
+    value_review_truth,
 )
 from stammdaten.mapping import Column, Constant, Missing, SameAs, SupplierMapping
 from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.value_review import Decision
 
 TRUTH = [
     {"supplier_article_number": "100-1", "manufacturer_part_number": "100-1", "gtin": "4045454966980"},
@@ -324,3 +328,144 @@ def test_a_confidence_outside_0_to_1_is_refused(confidence):
 def test_bands_that_do_not_cover_0_to_1_in_order_are_refused(edges):
     with pytest.raises(ValueError):
         corrected_by_band([], edges=edges)
+
+
+# --- Corrections per Confidence band, `none` proposals apart (D30, D32) -------
+
+def test_none_proposals_are_counted_apart_from_the_bands():
+    result = corrections([(0.95, False), (None, True), (0.3, True), (None, False), (None, True)])
+    assert bands(result.bands) == [
+        (0.0, 0.5, 1, 1, 1.0), (0.5, 0.9, 0, 0, None), (0.9, 1.0, 0, 1, 0.0),
+    ]
+    assert (result.none.matched, result.none.total, result.none.rate) == (2, 3, 2 / 3)
+
+
+def test_a_confidence_of_0_is_in_the_lowest_band_not_with_none():
+    # e.g. a column whose values repeat, proposed as the store key (D29 amendment)
+    result = corrections([(0.0, True), (0, False)])
+    assert bands(result.bands)[0] == (0.0, 0.5, 1, 2, 0.5)
+    assert result.none.total == 0
+
+
+def test_no_none_proposals_has_no_none_rate():
+    result = corrections([(0.95, True)])
+    assert (result.none.matched, result.none.total, result.none.rate) == (0, 0, None)
+
+
+def test_corrections_pass_the_band_edges_on():
+    result = corrections([(0.3, True), (0.7, False)], edges=(0.0, 0.5, 1.0))
+    assert bands(result.bands) == [(0.0, 0.5, 1, 1, 1.0), (0.5, 1.0, 0, 1, 0.0)]
+
+
+@pytest.mark.parametrize("confidence", [-0.01, float("nan"), "0.5"])
+def test_corrections_refuse_a_confidence_the_bands_refuse(confidence):
+    with pytest.raises((ValueError, TypeError)):
+        corrections([(confidence, False)])
+
+
+# --- Rejections against the expected ones (D27, D32) --------------------------
+
+EXPECTED = [(28, "name", "name.missing"), (32, "gtin", "gtin.check_digit"),
+            (47, "supplier_article_number", "identifier.number_cell")]
+
+
+def test_every_expected_rejection_logged_is_all_matched():
+    result = rejection_match(EXPECTED, list(reversed(EXPECTED)))
+    assert (result.matched, result.total, result.rate, result.missing, result.unexpected) == (3, 3, 1.0, [], [])
+
+
+def test_a_rejection_not_logged_is_missing_and_one_not_expected_is_unexpected():
+    logged = [EXPECTED[0], EXPECTED[2], (50, "gtin", "gtin.check_digit")]
+    result = rejection_match(EXPECTED, logged)
+    assert (result.matched, result.total) == (2, 3)
+    assert result.missing == [(32, "gtin", "gtin.check_digit")]
+    assert result.unexpected == [(50, "gtin", "gtin.check_digit")]
+
+
+@pytest.mark.parametrize("logged", [
+    [(28, "name", "name.missing"), (32, "gtin", "identifier.number_cell"), EXPECTED[2]],  # other rule
+    [(28, "name", "name.missing"), (32, "manufacturer_part_number", "gtin.check_digit"), EXPECTED[2]],  # other field
+    [(28, "name", "name.missing"), (33, "gtin", "gtin.check_digit"), EXPECTED[2]],  # other row
+])
+def test_row_field_and_rule_must_all_agree(logged):
+    result = rejection_match(EXPECTED, logged)
+    assert (result.matched, len(result.missing), len(result.unexpected)) == (2, 1, 1)
+
+
+def test_a_rejection_logged_twice_is_matched_once_and_unexpected_once():
+    result = rejection_match(EXPECTED, EXPECTED + [EXPECTED[1]])
+    assert (result.matched, result.missing, result.unexpected) == (3, [], [EXPECTED[1]])
+
+
+def test_every_extra_logging_of_a_rejection_is_unexpected():
+    result = rejection_match([EXPECTED[1]], [EXPECTED[1]] * 3)
+    assert (result.matched, result.unexpected) == (1, [EXPECTED[1], EXPECTED[1]])
+
+
+def test_no_expected_rejections_has_no_rate_but_names_the_unexpected():
+    result = rejection_match([], [EXPECTED[0]])
+    assert (result.matched, result.total, result.rate, result.unexpected) == (0, 0, None, [EXPECTED[0]])
+
+
+@pytest.mark.parametrize("bad", [("28", "name", "name.missing"), (True, "name", "name.missing"),
+                                 (28, "name"), (28, "name", "name.missing", "extra")])
+@pytest.mark.parametrize("side", ["expected", "logged"])
+def test_a_row_that_is_not_a_whole_number_is_refused(bad, side):
+    # a row read from the CSV as text would never meet the event's number
+    expected, logged = ([bad], []) if side == "expected" else ([], [bad])
+    with pytest.raises((ValueError, TypeError)):
+        rejection_match(expected, logged)
+
+
+# --- What the ground truth says about each Value Review item (D31, D32) -------
+
+RAW = 212345678909  # a GTIN-13 with its leading zero lost to a number cell
+PROPOSED = "0212345678909"
+
+
+def item(key="7-1", raw=RAW, proposed=PROPOSED):
+    return {"supplier_article_number": key, "raw": raw, "proposed": proposed}
+
+
+def test_a_proposal_the_truth_holds_is_accepted_and_not_corrected():
+    result = value_review_truth([item()], {"7-1": PROPOSED})
+    assert result.decisions == {"7-1": (Decision.ACCEPTED, PROPOSED)}
+    assert (result.corrected.matched, result.corrected.total, result.corrected.rate) == (0, 1, 0.0)
+
+
+@pytest.mark.parametrize("truth", ["212345678909", "00212345678909"])  # GTIN-12, GTIN-14
+def test_another_padding_in_the_truth_is_an_edit_and_a_correction(truth):
+    result = value_review_truth([item()], {"7-1": truth})
+    assert result.decisions == {"7-1": (Decision.EDITED, truth)}
+    assert (result.corrected.matched, result.corrected.misses) == (1, [("7-1", "edited")])
+
+
+@pytest.mark.parametrize("truth", [
+    None,  # the row is not in the ground truth
+    "",  # the ground truth has the row with no GTIN
+    "4006381333931",  # a valid GTIN, but not the source's digits: no edit can reach it (rule 1)
+])
+def test_a_truth_no_padding_reaches_is_a_rejection_and_a_correction(truth):
+    truths = {} if truth is None else {"7-1": truth}
+    result = value_review_truth([item()], truths)
+    assert result.decisions == {"7-1": (Decision.REJECTED, None)}
+    assert (result.corrected.matched, result.corrected.misses) == (1, [("7-1", "rejected")])
+
+
+def test_the_corrected_share_counts_every_item():
+    items = [item("7-1"), item("7-2"), item("7-3"), item("7-4")]
+    truths = {"7-1": PROPOSED, "7-2": "212345678909", "7-4": PROPOSED}
+    result = value_review_truth(items, truths)
+    assert [d for d, _ in result.decisions.values()] == [
+        Decision.ACCEPTED, Decision.EDITED, Decision.REJECTED, Decision.ACCEPTED]
+    assert (result.corrected.matched, result.corrected.total, result.corrected.rate) == (2, 4, 0.5)
+
+
+def test_no_items_has_no_corrected_rate():
+    result = value_review_truth([], {"7-1": PROPOSED})
+    assert (result.decisions, result.corrected.total, result.corrected.rate) == ({}, 0, None)
+
+
+def test_an_item_twice_is_refused():
+    with pytest.raises(ValueError):
+        value_review_truth([item(), item()], {"7-1": PROPOSED})

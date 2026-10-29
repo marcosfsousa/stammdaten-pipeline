@@ -1,13 +1,16 @@
 """Eval metrics (D12, D16, D25). Identifier exact match: the share of ground-truth
 rows whose identifiers come out exactly as typed (D16 item 5). Mapping accuracy
 per column, field accuracy per Field Kind, the share of rows sent to Value
-Review, and the share of Mapping Proposals corrected per Confidence band."""
+Review, and the share of Mapping Proposals corrected per Confidence band. For
+#18 (D32): the Rejections against the expected ones, and what the ground truth
+says about each Value Review item."""
 
 from collections import Counter
 from dataclasses import dataclass
 
 from stammdaten.mapping import Column, SupplierMapping
 from stammdaten.record import FIELDS, ArticleRecord, FieldKind
+from stammdaten.value_review import Decision, is_padding
 
 KEY = "supplier_article_number"
 IDENTIFIERS = (KEY, "manufacturer_part_number", "gtin")
@@ -166,3 +169,83 @@ def corrected_by_band(proposals: list[tuple[float, bool]], edges=DEFAULT_EDGES) 
         counts[band][0] += bool(corrected)
         counts[band][1] += 1
     return [Band(low, high, *c) for low, high, c in zip(edges, edges[1:], counts)]
+
+
+@dataclass(frozen=True)
+class Corrections:
+    bands: list[Band]
+    none: Match  # matched: `none` proposals the human corrected
+
+
+def corrections(reviews: list[tuple[float | None, bool]], edges=DEFAULT_EDGES) -> Corrections:
+    """(Confidence, corrected) per reviewed Mapping Proposal. A `none` proposal has
+    no Confidence (D29), so it is counted on its own, outside the bands (D30)."""
+    none = [corrected for confidence, corrected in reviews if confidence is None]
+    banded = [(confidence, corrected) for confidence, corrected in reviews if confidence is not None]
+    return Corrections(corrected_by_band(banded, edges), Match(sum(map(bool, none)), len(none), []))
+
+
+Rejection = tuple[int, str, str]  # (row, field, rule)
+
+
+@dataclass(frozen=True)
+class RejectionMatch:
+    matched: int
+    total: int  # expected Rejections
+    missing: list[Rejection]  # expected, not logged
+    unexpected: list[Rejection]  # logged, not expected
+
+    @property
+    def rate(self) -> float | None:
+        return self.matched / self.total if self.total else None
+
+
+def rejection_match(expected: list[Rejection], logged: list[Rejection]) -> RejectionMatch:
+    """The logged Rejections against the expected ones (D27, D32), by row, field
+    and rule. A Rejection logged more times than expected is unexpected the
+    extra times."""
+    for rejection in (*expected, *logged):
+        _check_rejection(rejection)
+    left = Counter(logged)
+    missing = []
+    for rejection in expected:
+        if left[rejection]:
+            left[rejection] -= 1
+        else:
+            missing.append(rejection)
+    unexpected = [r for r, n in left.items() for _ in range(n)]
+    return RejectionMatch(len(expected) - len(missing), len(expected), missing, unexpected)
+
+
+def _check_rejection(rejection) -> None:
+    if not isinstance(rejection, tuple) or len(rejection) != 3:
+        raise ValueError(f"a Rejection is (row, field, rule), got {rejection!r}")
+    row = rejection[0]
+    if isinstance(row, bool) or not isinstance(row, int):
+        raise TypeError(f"a Rejection's row is a whole number, got {row!r}")  # "28" never meets 28
+
+
+@dataclass(frozen=True)
+class ReviewTruth:
+    decisions: dict[str, tuple[Decision, str | None]]  # per supplier article number: decision, value
+    corrected: Match  # matched: items whose proposed GTIN needed an edit or a rejection
+
+
+def value_review_truth(items: list[dict], truth_gtins: dict[str, str]) -> ReviewTruth:
+    """The decision the ground truth calls for on each held item (D32): accept the
+    proposed GTIN if the truth holds it, edit if the truth holds another padding
+    of the same digits, reject otherwise. A truth no padding reaches is rejected,
+    since an edit never types a value (rule 1), and the identifier gate then
+    misses that row."""
+    decisions, misses = {}, []
+    for item in items:
+        key, raw, proposed = item["supplier_article_number"], item["raw"], item["proposed"]
+        if key in decisions:
+            raise ValueError(f"{key!r} is under review twice")
+        want = truth_gtins.get(key)
+        if want == proposed:
+            decisions[key] = (Decision.ACCEPTED, proposed)
+            continue
+        decisions[key] = (Decision.EDITED, want) if is_padding(want, raw) else (Decision.REJECTED, None)
+        misses.append((key, decisions[key][0].value))
+    return ReviewTruth(decisions, Match(len(misses), len(items), misses))
