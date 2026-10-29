@@ -2,12 +2,13 @@
 the acceptance criteria: reproducible from the seed, every kind planted, every
 kind linked to a validator test case, nothing of its output committed."""
 
+import ast
 import hashlib
 import io
 import re
 import subprocess
-import sys
 import tomllib
+import types
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -59,14 +60,28 @@ def test_every_kind_of_mess_has_a_validator_test_case():
     assert sorted(set(MESS) - set(mess_tags.TAGGED)) == []
 
 
+def _imports_mess_tags(path: Path) -> bool:
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import) and any(a.name == "mess_tags" for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.module == "mess_tags":
+            return True
+    return False
+
+
 def test_every_test_module_with_mess_tags_is_imported_here():
     # The link test sees only the tags of modules imported before it runs. A full
     # run collects every module first; run alone, this file must import them
     # itself, or the link test's result depends on which files ran with it.
-    # Found from source text, not from the tags collected.
-    tagging = {p.stem for p in Path(__file__).parent.glob("test_*.py")
-               if p != Path(__file__) and re.search(r'\bmess\("', p.read_text(encoding="utf-8"))}
-    assert tagging and sorted(tagging - set(sys.modules)) == []
+    # Tagging modules are found from their source (any module that imports
+    # mess_tags, under any name), not from the tags collected; they are checked
+    # against this file's own imports, not sys.modules, which a full run fills
+    # with every test module (PR #51 review).
+    here = Path(__file__)
+    tagging = {p.stem for p in here.parent.rglob("*.py")
+               if p != here and p.stem != "mess_tags" and _imports_mess_tags(p)}
+    imported = {v.__name__ for v in globals().values() if isinstance(v, types.ModuleType)}
+    assert tagging and sorted(tagging - imported) == []
 
 
 def test_the_output_is_never_committed(tmp_path):
