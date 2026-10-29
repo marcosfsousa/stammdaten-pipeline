@@ -33,3 +33,14 @@ def check_gtin(value, cell_type: str) -> str | None:
     if gtin_check_digit(value[:-1]) != int(value[-1]):
         return "gtin.check_digit"
     return None
+
+
+def repair_gtin(value, cell_type: str) -> str | None:
+    """A GTIN-13 whose leading zeros a number cell lost, padded back, or None (D31).
+    Only a whole number of 12 digits or fewer: a float may have lost digits, and
+    13 or 14 digits have nothing to pad. The check digit can't confirm the
+    padding, so the caller sends the repair to Value Review (D11)."""
+    if cell_type != "n" or type(value) is not int or not 0 < value < 10**12:
+        return None
+    padded = f"{value:013d}"
+    return padded if check_gtin(padded, "s") is None else None
