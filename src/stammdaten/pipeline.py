@@ -48,6 +48,7 @@ class RunResult:
     read: int
     accepted: int
     rejected: int
+    held: int  # waiting for Value Review: not written until a decision is stored and the run repeated (D31)
     written: int
     rejected_at_export: int
 
@@ -148,6 +149,7 @@ def _counts(store: Store, batch_id: str) -> dict:
         "read": read["rows"],
         "accepted": normalise["accepted"],
         "rejected": normalise["rejected"],
+        "held": normalise["held"],
         "written": export["rows_written"],
         "rejected_at_export": export["rows_rejected"],
     }

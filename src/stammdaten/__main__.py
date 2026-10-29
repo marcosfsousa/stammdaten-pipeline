@@ -3,14 +3,17 @@ V0926, to an Ameise CSV in out/ (#11). `python -m stammdaten eval` runs every
 Supplier against its ground truth into a fresh store in out/eval/ and exits
 non-zero below 100 % identifier exact match (#12, D25). `python -m stammdaten
 confirm` is the Mapping Confirmation: a named human reviews a Supplier's logged
-Mapping Proposals and confirms its Supplier Mapping, with no LLM call (#16, D30)."""
+Mapping Proposals and confirms its Supplier Mapping, with no LLM call (#16, D30).
+`python -m stammdaten review` is Value Review: a named human accepts, edits or
+rejects each GTIN the latest run repaired; the next run applies the decisions
+(#17, D31)."""
 
 import argparse
 import getpass
 import sys
 from pathlib import Path
 
-from stammdaten import confirm
+from stammdaten import confirm, review
 from stammdaten.eval import harness
 from stammdaten.pipeline import REFUSALS, load_pin, run
 from stammdaten.store import Store
@@ -43,11 +46,17 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     c.add_argument("--by", required=True, help="the human confirming the mapping (rule 7)")
     c.add_argument("--proposals", help="the proposal batch; default: the Supplier's latest finished one")
     c.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    v = commands.add_parser("review", help="decide each GTIN the Supplier's latest run repaired")
+    v.add_argument("--supplier", required=True)
+    v.add_argument("--by", required=True, help="the human deciding (D31)")
+    v.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
     args = parser.parse_args(argv)
     if args.command == "eval":
         return _eval(args)
     if args.command == "confirm":
         return _confirm(args, ask)
+    if args.command == "review":
+        return _review(args, ask)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
     store = Store.open(args.db)
@@ -61,9 +70,12 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     finally:
         store.conn.close()
     print(f"Batch {result.batch_id}: read {result.read}, accepted {result.accepted}, "
-          f"rejected {result.rejected}, written {result.written}, "
+          f"rejected {result.rejected}, held {result.held}, written {result.written}, "
           f"rejected at export {result.rejected_at_export}")
     print(f"Ameise CSV: {result.out_path}")
+    if result.held:
+        print(f"{result.held} row(s) wait for Value Review and are not in the CSV: "
+              f"python -m stammdaten review --supplier {args.supplier} --by <name>, then run again.")
     return 0
 
 
@@ -99,6 +111,43 @@ def _confirm(args, ask) -> int:
         store.conn.close()
     print(f"Batch {batch_id}: {args.supplier} mapping version {mapping.version} confirmed by "
           f"{mapping.confirmed_by} at {mapping.confirmed_at}")
+    return 0
+
+
+def _review(args, ask) -> int:
+    """As `confirm`: a batch opens only once the human has said y, so declining
+    or ending the input stores nothing."""
+    if not args.db.exists():
+        print(f"Review refused: no store at {args.db}, so no finished run for {args.supplier}", file=sys.stderr)
+        return 1
+    store = Store.open(args.db)
+    try:
+        review.require_named(args.by)
+        pending = review.pending_items(store, args.supplier)
+        if not pending.items:
+            print(f"Nothing to review: run {pending.batch_id} holds no undecided repaired GTIN for {args.supplier}.")
+            return 0
+        try:
+            decisions = review.interact(pending, args.supplier, args.by, ask, print)
+        except (EOFError, KeyboardInterrupt):
+            decisions = None
+        if decisions is None:
+            print("Not recorded; nothing stored.", file=sys.stderr)
+            return 1
+        batch_id = store.open_batch(args.by)
+        try:
+            review.record(store, decisions)
+        except BaseException:
+            store.close_batch("failed")
+            raise
+        store.close_batch("finished")
+    except ValueError as e:  # ReviewRefused, or a decision refused after all
+        print(f"Review refused: {e}", file=sys.stderr)
+        return 1
+    finally:
+        store.conn.close()
+    print(f"Batch {batch_id}: {len(decisions)} decisions recorded by {args.by}. "
+          f"The next run of {args.supplier} applies them.")
     return 0
 
 

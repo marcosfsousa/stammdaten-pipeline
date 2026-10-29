@@ -1,7 +1,8 @@
 """Raw rows to Article Records through the Supplier's confirmed mapping (rules 1,
 2, 3, 4, 8; D20, D22). A row with an invalid import-critical field is rejected
 as a whole and logged per failing field; the run goes on. Accepted rows are
-upserted under the open batch."""
+upserted under the open batch. A row whose GTIN a rule repaired is held for
+Value Review until a human's stored decision settles it (D31)."""
 
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -11,7 +12,8 @@ from stammdaten.normalise import normalise_price, normalise_text, normalise_weig
 from stammdaten.reader import RawCell, RawRow
 from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, Source
 from stammdaten.store import Store
-from stammdaten.validate import check_gtin, check_identifier
+from stammdaten.validate import check_gtin, check_identifier, repair_gtin
+from stammdaten.value_review import Decision
 
 IDENTIFIER_CHECKS = {
     "supplier_article_number": check_identifier,
@@ -22,6 +24,7 @@ IDENTIFIER_CHECKS = {
 REQUIRED = {"supplier_article_number": "identifier.missing", "name": "name.missing"}
 # A unit is empty when its value is (A's ground truth: no weight, no weight unit).
 UNIT_OF = {"weight_unit": "weight"}
+REPAIRED = "gtin.repaired"  # not a failure: the row waits for Value Review (D31)
 
 
 @dataclass(frozen=True)
@@ -36,9 +39,25 @@ class Rejection:
 
 
 @dataclass(frozen=True)
+class Held:
+    """A row waiting for Value Review: `header` names the GTIN column, `column`
+    its letter, as in a Rejection; `raw` is the cell, `proposed` its repair."""
+
+    file: str
+    sheet: str
+    row: int
+    supplier_article_number: str
+    header: str
+    column: str
+    raw: int
+    proposed: str
+
+
+@dataclass(frozen=True)
 class Result:
     accepted: list[ArticleRecord]
     rejections: list[Rejection]
+    held: list[Held]
 
 
 def process_rows(store: Store, supplier: str, rows: list[RawRow]) -> Result:
@@ -46,12 +65,25 @@ def process_rows(store: Store, supplier: str, rows: list[RawRow]) -> Result:
     key = mapping.fields["supplier_article_number"].header
     seen = Counter(r.cells[key].value for r in rows if key in r.cells and r.cells[key].cell_type == "s")
 
-    accepted, rejections = [], []
+    accepted, rejections, held = [], [], []
     for row in rows:
         values, failures = _build(row, mapping)
         cell = row.cells.get(key)
         if cell is not None and cell.cell_type == "s" and seen[cell.value] > 1:
             failures.insert(0, ("supplier_article_number", "identifier.duplicate", cell))  # D22
+        repaired = [f for f in failures if f[1] == REPAIRED]
+        failures = [f for f in failures if f[1] != REPAIRED]
+        if not failures and repaired:
+            (_, _, gtin_cell), header = repaired[0], mapping.fields["gtin"].header
+            decision = store.value_review(supplier, cell.value, header, gtin_cell.value)
+            if decision is None:
+                held.append(Held(row.file, row.sheet, row.row, cell.value, header, gtin_cell.source.column,
+                                 gtin_cell.value, values["gtin"].value))
+                continue
+            if decision.decision is Decision.REJECTED:
+                failures.append(("gtin", "gtin.review_rejected", gtin_cell))
+            else:
+                values["gtin"] = replace(values["gtin"], value=decision.value)
         if failures:
             rejections += [_rejection(row, field, rule, cell) for field, rule, cell in failures]
         else:
@@ -63,15 +95,22 @@ def process_rows(store: Store, supplier: str, rows: list[RawRow]) -> Result:
             "field": rejection.field, "rule": rejection.rule,
             "column": rejection.column, "value": rejection.value,
         })
+    for item in held:
+        store.log_stage("value_review_pending", {
+            "file": item.file, "sheet": item.sheet, "row": item.row, "supplier": supplier,
+            "supplier_article_number": item.supplier_article_number, "header": item.header,
+            "column": item.column, "raw": item.raw, "proposed": item.proposed,
+        })
     for record in accepted:
         store.upsert(supplier, record)
     store.log_stage("normalise", {
         "supplier": supplier,
         "rows": len(rows),
         "accepted": len(accepted),
-        "rejected": len(rows) - len(accepted),
+        "rejected": len(rows) - len(accepted) - len(held),
+        "held": len(held),
     })
-    return Result(accepted, rejections)
+    return Result(accepted, rejections, held)
 
 
 def _build(row: RawRow, mapping) -> tuple[dict[str, FieldValue], list[tuple[str, str, RawCell | None]]]:
@@ -114,6 +153,9 @@ def _read(field, entry: Column, cell: RawCell | None, row: RawRow, missing: Fiel
     found = lambda value, kind: FieldValue(value, cell.source, kind, 1.0)
     if field in IDENTIFIER_CHECKS:
         rule = IDENTIFIER_CHECKS[field](cell.value, cell.cell_type)
+        repaired = repair_gtin(cell.value, cell.cell_type) if field == "gtin" else None
+        if repaired is not None:  # D31: a number cell that lost its leading zeros
+            return FieldValue(repaired, cell.source, FieldKind.RULE, 1.0, raw=cell.value), REPAIRED
         return (missing, rule) if rule else (found(cell.value, FieldKind.VERBATIM), None)
     if field == "net_purchase_price":
         if entry.per is None:
