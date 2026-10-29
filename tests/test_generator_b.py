@@ -2,11 +2,13 @@
 the acceptance criteria: reproducible from the seed, every kind planted, every
 kind linked to a validator test case, nothing of its output committed."""
 
+import ast
 import hashlib
 import io
 import re
 import subprocess
 import tomllib
+import types
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -19,6 +21,7 @@ from stammdaten.validate import check_gtin
 
 import mess_tags
 import test_normalise  # noqa: F401  imported for their mess tags
+import test_reader  # noqa: F401
 import test_rows  # noqa: F401
 import test_validate  # noqa: F401
 
@@ -55,6 +58,39 @@ def test_every_row_is_either_in_the_ground_truth_or_an_expected_rejection():
 def test_every_kind_of_mess_has_a_validator_test_case():
     # D16: B's own list against tags written by hand at the test cases.
     assert sorted(set(MESS) - set(mess_tags.TAGGED)) == []
+
+
+def _imports_mess_tags(path: Path) -> bool:
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import) and any(a.name == "mess_tags" for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.module == "mess_tags":
+            return True
+    return False
+
+
+def _module_name(path: Path, root: Path) -> str:
+    """The dotted name a module under tests/ is imported by: `sub.helper` for
+    tests/sub/helper.py, `sub` for tests/sub/__init__.py (PR #51 review)."""
+    parts = path.relative_to(root).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def test_every_test_module_with_mess_tags_is_imported_here():
+    # The link test sees only the tags of modules imported before it runs. A full
+    # run collects every module first; run alone, this file must import them
+    # itself, or the link test's result depends on which files ran with it.
+    # Tagging modules are found from their source (any module that imports
+    # mess_tags, under any name), not from the tags collected; they are checked
+    # against this file's own imports, not sys.modules, which a full run fills
+    # with every test module (PR #51 review).
+    here = Path(__file__)
+    tagging = {_module_name(p, here.parent) for p in here.parent.rglob("*.py")
+               if p != here and _imports_mess_tags(p)}
+    names = [v.__name__ for v in globals().values() if isinstance(v, types.ModuleType)]
+    # Importing `sub.helper` runs `sub/__init__.py` too, so its packages count as imported.
+    imported = {".".join(n.split(".")[:i]) for n in names for i in range(1, n.count(".") + 2)}
+    assert tagging and sorted(tagging - imported) == []
 
 
 def test_the_output_is_never_committed(tmp_path):
