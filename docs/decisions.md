@@ -542,12 +542,14 @@ Ruled by the author on 29.10.2026, before the code.
     - accept, if the ground truth's GTIN for that row is the proposed value;
     - `edit`, if it is another padding of the same digits;
     - reject, if the row is not in the ground truth.
+    - *Amended 29.10.2026 after the PR #52 review, ruled by the author:* reject also when the ground truth holds the row with an empty GTIN, or with a GTIN that is not a padding of the cell's number. No edit can reach such a value, since an edit never types one (rule 1), so the identifier gate then misses that row.
   - The share of items whose proposal needed correcting (edit or reject) is reported.
   - A second run applies the decisions. It happens only when run 1 held rows. Identifier exact match, field accuracy and Rejections are scored on the last run.
   - Alternative: one run, scored on the ground truth without the held rows. Reason against: it shrinks the 100 % gate.
 - **Expected Rejections are scored but don't gate.** The `reject` events of the scored run are compared with `expected_rejections.csv` by row, field and rule: matched, missing and unexpected. Only identifiers gate (D25), and a Rejection of a ground-truth row already fails that gate. A has no file of expected Rejections; its result says "not measured".
 - **The model and the prompt version are recorded with the numbers,** per Supplier, in `results.json` and the summary: the model, request ID and token usage from the proposal batch's `llm_call` event, and the prompt version from its `mapping_proposal` events. Without an LLM step, the result says so.
 - **A refused proposal, a failed LLM call, or a missing input fails the eval** (D25). B is read from `input/supplier_b/`. If it is missing, the message names the generator command (`python -m stammdaten.eval.generator_b`).
+  - *Added 29.10.2026 after the PR #52 review, ruled by the author:* so does an input file the eval can't use, such as an empty ground truth, a CSV without a column it needs, or a malformed mapping or pin file. It refuses that Supplier only: the other Suppliers still run and `results.json` is still written. Before the fix it stopped the whole eval with a traceback.
 
 ## Open: next session
 
