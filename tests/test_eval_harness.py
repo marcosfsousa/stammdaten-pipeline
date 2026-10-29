@@ -475,3 +475,54 @@ def test_the_stored_decisions_are_the_scripted_human_s(tmp_path, b_dir):
     store = Store.open(tmp_path / "eval" / "stammdaten.sqlite")
     events = [e.payload for e in store.stage_events() if e.stage == "value_review"]
     assert len(events) == 5 and {e["decided_by"] for e in events} == {"eval:tester"}
+
+
+# --- one Supplier's bad input fails that Supplier, not the eval (PR #52 review) --
+
+def empty_truth(b_dir):
+    (b_dir / "ground_truth.csv").write_text("", encoding="utf-8")
+
+
+def truth_without_gtin(b_dir):
+    rows = read_rows(b_dir / "ground_truth.csv")
+    with (b_dir / "ground_truth.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, [k for k in rows[0] if k != "gtin"], extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def rejections_with_a_bad_row(b_dir):
+    rewrite_csv(b_dir / "expected_rejections.csv", change=lambda r: {**r, "row": "x" + r["row"]})
+
+
+def rejections_without_rule(b_dir):
+    rows = read_rows(b_dir / "expected_rejections.csv")
+    with (b_dir / "expected_rejections.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, [k for k in rows[0] if k != "rule"], extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def bad_mapping_file(b_dir):
+    return {"mapping": b_dir / "bad.toml"}, "supplier = \"B\"\n"
+
+
+def bad_pin_file(b_dir):
+    return {"pin": b_dir / "bad_pin.toml"}, "file = \"B-Preisliste-seed13.xlsx\"\n"  # no sha256
+
+
+@pytest.mark.parametrize("spoil", [empty_truth, truth_without_gtin, rejections_with_a_bad_row,
+                                   rejections_without_rule, bad_mapping_file, bad_pin_file])
+@pytest.mark.parametrize("llm_step", [False, True])
+def test_a_bad_input_file_fails_its_supplier_and_the_next_one_still_runs(tmp_path, b_dir, spoil, llm_step):
+    spoilt = spoil(b_dir)
+    overrides = {}
+    if spoilt:
+        overrides, text = spoilt
+        next(iter(overrides.values())).write_text(text, encoding="utf-8")
+    report = evaluate(tmp_path, [b_supplier(b_dir, **overrides), supplier(tmp_path)],
+                      propose=RECORDED if llm_step else None)
+    assert not report["passed"]
+    b, wago = report["suppliers"]
+    assert b["status"].startswith("refused (") and not b["passed"]
+    assert (wago["status"], wago["passed"]) == ("ran", True)

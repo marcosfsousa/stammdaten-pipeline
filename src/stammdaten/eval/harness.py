@@ -119,6 +119,15 @@ def _evaluate_one(store: Store, supplier: Supplier, workdir: Path, started_by: s
               if p is not None and not p.exists()]
     if absent:  # D25: a skipped Supplier fails the eval
         return {**result, "status": "missing input", "missing": absent, "fetch": supplier.fetch}
+    # One Supplier's bad input fails that Supplier, and the others still get their
+    # results (PR #52 review); KeyError is a CSV or pin file without a column it needs.
+    try:
+        return {**result, **_measure(store, supplier, workdir, started_by, propose)}
+    except (*REFUSALS, EvalRefused, KeyError) as e:
+        return {**result, "status": _refused(e)}
+
+
+def _measure(store: Store, supplier: Supplier, workdir: Path, started_by: str, propose: Proposer | None) -> dict:
     by = f"eval:{started_by}"  # the scripted human, never read as a real one (D32)
     truth_mapping = load_mapping_file(supplier.mapping)[0]
     pin = load_pin(supplier.pin)
@@ -128,7 +137,7 @@ def _evaluate_one(store: Store, supplier: Supplier, workdir: Path, started_by: s
         try:  # the proposer is the LLM side's: any way it fails refuses the Supplier (D32)
             proposal_batch, proposals = _propose(store, supplier, pin, propose, started_by)
         except Exception as e:
-            return {**result, "status": _refused(e)}
+            return {"status": _refused(e)}
         llm = _llm_record(store, proposal_batch)
         proposed = {p.column: frozenset() if p.target == NONE else frozenset({p.target}) for p in proposals}
     out = workdir / f"{supplier.name}_ameise.csv"
@@ -138,18 +147,15 @@ def _evaluate_one(store: Store, supplier: Supplier, workdir: Path, started_by: s
         return run(store, supplier=supplier.name, input_path=supplier.input, pin=pin,
                    mapping_file=mapping_file, out_path=out, started_by=started_by)
 
-    try:
-        if propose is not None:
-            confirmation = _confirm(store, supplier.name, truth_mapping, proposal_batch, by, started_by)
-        runs = [run_once()]
-        held = list(pending_items(store, supplier.name).items)
-        truth = _read_csv(supplier.ground_truth, ",")
-        reviewed = value_review_truth([asdict(h) for h in held], {row[KEY]: row["gtin"] for row in truth})
-        if held:
-            _decide(store, supplier.name, held, reviewed.decisions, by, runs[0].batch_id, started_by)
-            runs.append(run_once())
-    except (*REFUSALS, EvalRefused) as e:
-        return {**result, "status": _refused(e)}
+    if propose is not None:
+        confirmation = _confirm(store, supplier.name, truth_mapping, proposal_batch, by, started_by)
+    runs = [run_once()]
+    held = list(pending_items(store, supplier.name).items)
+    truth = _read_csv(supplier.ground_truth, ",")
+    reviewed = value_review_truth([asdict(h) for h in held], {row[KEY]: row["gtin"] for row in truth})
+    if held:
+        _decide(store, supplier.name, held, reviewed.decisions, by, runs[0].batch_id, started_by)
+        runs.append(run_once())
 
     final = runs[-1]
     exported = [{EXPORTED_IDENTIFIERS[k]: v for k, v in row.items() if k in EXPORTED_IDENTIFIERS}
@@ -162,7 +168,6 @@ def _evaluate_one(store: Store, supplier: Supplier, workdir: Path, started_by: s
     else:
         mapping = mapping_accuracy(assignments(truth_mapping), proposed)
     return {
-        **result,
         "status": "ran",
         "passed": identifiers.rate == 1.0,
         "batch_id": final.batch_id,
