@@ -19,13 +19,13 @@ A pipeline that reads a Supplier's Excel price list, maps its columns to a 10-fi
 **How the hard rules hold in the code:**
 
 1. **Identifiers are copied, never generated.** Article numbers, manufacturer part numbers and GTINs are read from their cells and checked, including the GTIN check digit. An identifier in a number cell is rejected, because a number cell can't be trusted to hold all of its digits. The one repair is a GTIN that lost its leading zeros as a number. It is padded back only if the padded value passes the check digit, and a human decides it (D31).
-2. **Deterministic backbone.** The LLM proposes a mapping and nothing else. One module (`llm.py`) talks to the model. Only the proposal command and the eval with the LLM step may import it, and a test fails if any other module reaches it, directly or through another module. The run makes no LLM call; a test runs it with sockets disabled. No value in a record carries the kind "interpreted by the model": in the eval database, every provenance record is `verbatim`, `rule` or `lookup`.
+2. **Deterministic backbone.** The LLM proposes a mapping and nothing else. One module (`llm.py`) talks to the model. Within the package, only the proposal command and the eval with the LLM step may import it, and a test fails if any other package module reaches it, directly or through another module. Outside the package, `scripts/record_groq.py` imports it to record test responses. The run makes no LLM call; a test runs it with sockets disabled. No value in a record carries the kind "interpreted by the model": in the eval database, every provenance record is `verbatim`, `rule` or `lookup`.
 3. **Missing stays missing.** An empty cell stays empty in the record and is counted as missing by the eval. The Exporter writes an empty weight or price with a warning event (D23).
 4. **Row-level rejection.** An invalid import-critical field rejects its row, with one event per failing field (D22). The run goes on.
 5. **Every run has a batch ID.** It tags every write. *Thin version (D7): there is no rollback command.*
 6. **The log is written by code.** Stage events and per-field provenance are written by the stage that did the work. *Thin version (D7): there is no report an owner can read.*
 7. **One Mapping Confirmation per Supplier.** A confirmed mapping is stored once and reused. A second confirmation is refused.
-8. **Per-field metadata.** Every value is stored with its source cell, its Field Kind and a confidence, and every write is tagged with the run that made it.
+8. **Per-field metadata.** Every value is stored with its source (the cell, where there is one), its Field Kind and a confidence, and every write is tagged with the run that made it.
 
 Two Suppliers: **A** is WAGO's public price list V0926 (30,907 rows), with 31 articles of ground truth typed by hand. **B** is synthetic: 400 rows generated from a seed, modelled on the mess in real Kaiser and JUNG price lists, with exact ground truth (D9, D27).
 
@@ -59,7 +59,7 @@ Two eval runs:
   - the English and French names were proposed as `name`;
   - `Preiseinheit` and both pack-unit columns were proposed as `unit`;
   - the customs tariff number was proposed as `manufacturer_part_number`.
-- **Every wrong proposal was caught at confirmation.** None reached a record, so A's field accuracy with the LLM step equals its baseline.
+- **Every wrong proposal was corrected at confirmation, and none reached a record.** In the eval that holds by construction: the confirming human is scripted from the mapping truth (D32). So A's field accuracy with the LLM step equals its baseline, and how often a real human would catch these errors is not measured.
 - **Confidence doesn't separate right from wrong proposals on A.** 5 of the 12 proposals in the top band were wrong:
   - for text fields (name, unit), Confidence measures only how often a column is filled (D29);
   - a customs tariff number passes the identifier format check.
@@ -69,7 +69,7 @@ Two eval runs:
 
 ## Limits
 
-**The eval measures only the mess planted in B (D9).** B is generated, not collected. It contains the 22 kinds of mess listed in `mess.json`, and only those. Among them:
+**The eval measures only the mess planted in B (D9).** B is generated, not collected. It contains the 22 kinds of mess listed in `mess.json`, plus two planted columns the list leaves out because no validator test covers them: `EAN Karton`, a pack-level EAN planted as a trap for the column mapping, and `Warengruppe`, noise. The model proposed both as `none`, which was right. The 22 kinds include:
 - part numbers with dashes, dots, slashes, spaces or a leading zero;
 - EANs stored as numbers, in scientific notation, with a wrong check digit or with a lost leading zero;
 - decimal-comma prices and pack prices;
@@ -103,7 +103,7 @@ There are also no EAN-8 codes, because none of the real files had one (D9).
 | End-to-end pipeline on at least one Supplier producing an Ameise CSV | **Met**, for A and B | `python -m stammdaten run`; A writes 30,900 rows, B 366 |
 | Eval numbers | **Met** | The table above; `eval-baseline.md` |
 | A written results report | **Met** | This document |
-| Minimal audit log | **Met**, as the thin version of D7 | Stage events and per-field provenance in SQLite, readable with `sqlite3`. **Missing:** a log report an owner can read without a database tool. The spec's audit log asks that the owner find answers "without reading code", and today that isn't possible without SQL. |
+| Minimal audit log | **Met**, as the thin version of D7 | Stage events and per-field provenance in SQLite, readable with `sqlite3`. **Missing:** a log report an owner can read without a database tool. The spec's audit log asks that the owner find answers "without reading code", and today that isn't possible without SQL. The spec also asks for rows inserted and updated: a run logs rows written, with no split, which can only be derived from the provenance records. |
 | Minimal review step | **Met** | `confirm` (Mapping Confirmation) and `review` (Value Review), both in the CLI |
 | *Nice-to-have:* a real JTL-Wawi import | **Not done** | D19: the spike found no working import; weeks 3–4 item 3 |
 | *Nice-to-have:* a demo walkthrough | **Not done** | Not planned in weeks 1–2 |
