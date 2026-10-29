@@ -12,7 +12,8 @@ import pytest
 import stammdaten
 
 PACKAGE_DIR = Path(stammdaten.__file__).parent
-LLM_SIDE = {"stammdaten.llm", "stammdaten.propose"}
+# stammdaten.eval.__main__ is the eval with the LLM step (D32); the harness it drives stays deterministic.
+LLM_SIDE = {"stammdaten.llm", "stammdaten.propose", "stammdaten.eval.__main__"}
 
 
 def module_name(path: Path) -> str:
@@ -71,7 +72,8 @@ def test_the_llm_side_exists_in_the_package():
 
 def test_the_package_has_deterministic_modules_to_check():
     assert {"stammdaten.pipeline", "stammdaten.rows", "stammdaten.store", "stammdaten.ameise",
-            "stammdaten.reader", "stammdaten.__main__", "stammdaten.eval.metrics"} <= set(DETERMINISTIC)
+            "stammdaten.reader", "stammdaten.__main__", "stammdaten.eval.metrics",
+            "stammdaten.eval.harness", "stammdaten.confirm", "stammdaten.review"} <= set(DETERMINISTIC)
 
 
 # --- the import resolver finds every form of import, so a pass is not vacuous
