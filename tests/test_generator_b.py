@@ -6,6 +6,7 @@ import hashlib
 import io
 import re
 import subprocess
+import sys
 import tomllib
 import zipfile
 from pathlib import Path
@@ -19,6 +20,7 @@ from stammdaten.validate import check_gtin
 
 import mess_tags
 import test_normalise  # noqa: F401  imported for their mess tags
+import test_reader  # noqa: F401
 import test_rows  # noqa: F401
 import test_validate  # noqa: F401
 
@@ -55,6 +57,16 @@ def test_every_row_is_either_in_the_ground_truth_or_an_expected_rejection():
 def test_every_kind_of_mess_has_a_validator_test_case():
     # D16: B's own list against tags written by hand at the test cases.
     assert sorted(set(MESS) - set(mess_tags.TAGGED)) == []
+
+
+def test_every_test_module_with_mess_tags_is_imported_here():
+    # The link test sees only the tags of modules imported before it runs. A full
+    # run collects every module first; run alone, this file must import them
+    # itself, or the link test's result depends on which files ran with it.
+    # Found from source text, not from the tags collected.
+    tagging = {p.stem for p in Path(__file__).parent.glob("test_*.py")
+               if p != Path(__file__) and re.search(r'\bmess\("', p.read_text(encoding="utf-8"))}
+    assert tagging and sorted(tagging - set(sys.modules)) == []
 
 
 def test_the_output_is_never_committed(tmp_path):
