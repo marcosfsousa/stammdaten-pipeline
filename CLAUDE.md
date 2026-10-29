@@ -72,7 +72,9 @@ Plan session 9 (29.10.2026; hours and any slip in the timelog). #18 is done (PR 
 - **New metrics** in `metrics.py`: `corrections` (bands, with `none` apart), `rejection_match` (row, field, rule against `expected_rejections.csv`; reported, not gated), `value_review_truth`. `harness.mapping_reviews` counts only finished batches (D30). `results.json` records each call's model, prompt version, request ID and tokens.
 - **The first real eval** (29.10.2026, commit `13a618e`, `out/eval/20261029-143402/`, results in `docs/eval-baseline.md`) passed: identifiers 31/31 and 366/366; B's mapping 12/12, Rejections 34/34, 5/400 rows held, all 5 repairs right; A's mapping **15/21**, with 5 of the 12 proposals in the top Confidence band wrong (both translated names → `name`, `Preiseinheit`, `VPE` → `unit`, the customs tariff number → `manufacturer_part_number`). For text fields Confidence measures only how often a column is filled (D29). One call per Supplier is one sample, not a measurement.
 
-**Next: #19 (results report)**, plan session 10.
+Plan session 10 (29.10.2026; hours in the timelog). #19 is the results report, `docs/results.md`. It covers what was built, A's and B's eval numbers against the baseline, the limits (only B's planted mess is measured, with dates, formulas, a header block and gram weights unplanted, D27; price measured on B only, D16), and the Definition of Done item by item. Every DoD requirement is met. The audit log is met in its thin D7 version, with no report an owner can read (weeks 3–4 item 6). Neither nice-to-have is done (real Wawi import, demo walkthrough).
+
+**Next:** all 10 plan sessions are done. The weeks 3–4 list stays unfiled until the hour-20 review (D18); whether to hold that review before 20 logged hours is the author's call.
 
 **For reference:**
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.
