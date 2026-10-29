@@ -115,3 +115,27 @@ def test_record_is_immutable():
 def test_non_finite_decimals_are_rejected(value):
     with pytest.raises(ValueError):
         fv(Decimal(value))
+
+
+# --- the raw value of a repaired identifier (D31)
+
+
+def test_raw_is_absent_unless_set():
+    assert fv("x").raw is None
+
+
+@pytest.mark.parametrize("raw", [212345678909, "2,01234E+12", 2.01234e12])
+def test_raw_keeps_the_source_cell_as_it_was_read(raw):
+    assert FieldValue("0212345678909", SRC, FieldKind.RULE, 1.0, raw=raw).raw == raw
+
+
+@pytest.mark.parametrize("raw", [True, [1], b"1"])
+def test_raw_must_be_a_cell_value(raw):
+    with pytest.raises(TypeError):
+        FieldValue("0212345678909", SRC, FieldKind.RULE, 1.0, raw=raw)
+
+
+def test_a_missing_value_has_no_raw():
+    # Missing stays missing (rule 3): a raw value with no value would be a repair that produced nothing.
+    with pytest.raises(ValueError):
+        FieldValue(None, SRC, FieldKind.RULE, 0.0, raw=212345678909)

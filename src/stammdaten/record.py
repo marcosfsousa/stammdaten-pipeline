@@ -29,6 +29,8 @@ class FieldValue:
     source: Source
     kind: FieldKind
     confidence: float
+    # The source cell as read, kept only where a rule repaired it (D31).
+    raw: str | int | float | None = None
 
     def __post_init__(self):
         if self.value is not None and not isinstance(self.value, (str, Decimal)):
@@ -43,6 +45,11 @@ class FieldValue:
             raise TypeError("confidence must be a number")
         if math.isnan(self.confidence) or not 0 <= self.confidence <= 1:
             raise ValueError(f"confidence must be in [0, 1], got {self.confidence}")
+        if self.raw is not None:
+            if isinstance(self.raw, bool) or not isinstance(self.raw, (str, int, float)):
+                raise TypeError(f"raw must be a cell value, not {type(self.raw).__name__}")
+            if self.value is None:
+                raise ValueError("a missing value has no raw value")
 
     @property
     def missing(self) -> bool:
