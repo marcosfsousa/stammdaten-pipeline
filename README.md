@@ -52,7 +52,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 python -m stammdaten run
 ```
 
-This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash check, read, the confirmed Supplier Mapping, normalisation, validation, upsert, export and export validation. It writes `out/wago_v0926_ameise.csv` and logs every stage to `out/stammdaten.sqlite`, then prints the rows read, accepted, rejected, written and rejected at export. If the file doesn't match the pin, or export validation refuses the CSV, the run exits 1 and the batch is marked `failed`. `python -m stammdaten run --help` lists the options for another file, mapping or output path.
+This takes V0926 to an Ameise CSV under one batch ID (D24). The stages are hash check, read, the confirmed Supplier Mapping, normalisation, validation, upsert, export and export validation. It writes `out/wago_v0926_ameise.csv` and logs every stage to `out/stammdaten.sqlite`, then prints the rows read, accepted, rejected, held for Value Review, written and rejected at export. If the file doesn't match the pin, or export validation refuses the CSV, the run exits 1 and the batch is marked `failed`. `python -m stammdaten run --help` lists the options for another file, mapping or output path.
 
 ## Mapping Proposals
 
@@ -76,7 +76,19 @@ Then B runs like A, with the mapping confirmed in the store instead of a mapping
 python -m stammdaten run --supplier B --input input/supplier_b/B-Preisliste-seed13.xlsx --pin src/stammdaten/eval/ground_truth/supplier_b.source.toml --stored-mapping --out out/supplier_b_ameise.csv
 ```
 
-On seed 13 it reads 400 rows, accepts 361, rejects 39 and writes 361. A second `python -m stammdaten.propose` for B makes no call, since B's mapping is confirmed.
+On seed 13 it reads 400 rows, accepts 361, rejects 34, holds 5 for Value Review and writes 361. A second `python -m stammdaten.propose` for B makes no call, since B's mapping is confirmed.
+
+## Value Review
+
+```sh
+python -m stammdaten review --supplier B --by <your name>
+```
+
+A GTIN that a number cell stored without its leading zeros (`212345678909` for `0212345678909`) is padded back to 13 digits by a rule, but the check digit can't confirm the padding, so its row is held: it isn't stored and isn't in the CSV (D31). The run says how many rows it held. Only a whole number of 12 digits or fewer is repaired; a 13- or 14-digit number, or one in scientific notation, is still rejected.
+
+The command shows each held row of the Supplier's latest finished run: its cell, the number it holds and the repair. Answer `a` to accept the repair, `edit <GTIN>` for another padding of the same digits (a GTIN-12 or GTIN-14), or `r` to reject the row. After a summary, only `y` records the decisions with your name and the time; anything else, or ending the input, stores nothing, and the command exits 1. Each decision is stored once and never changed.
+
+Then run B again with the same command as above. The run applies the stored decisions: on seed 13 it accepts 366, rejects 34, holds 0 and writes 366. A later run of the same file asks nothing new; a changed cell is asked again.
 
 ## Eval
 
