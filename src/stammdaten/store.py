@@ -9,10 +9,11 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from stammdaten import mapping, provenance
+from stammdaten import mapping, provenance, value_review
 from stammdaten.mapping import MappingState, SupplierMapping, UnconfirmedMapping
 from stammdaten.provenance import ProvenanceRecord, StageEvent
 from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.value_review import Decision, ValueReview
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
@@ -65,7 +66,8 @@ class Store:
         self._clock = clock
         self._new_batch_id = new_batch_id
         self._batch_id = None
-        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA + ";" + mapping.SCHEMA)
+        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA + ";" + mapping.SCHEMA
+                           + ";" + value_review.SCHEMA)
         columns = [row[1] for row in conn.execute("PRAGMA table_info(article_fields)")]
         if "raw" not in columns:  # a store from before D31
             with conn:
@@ -217,6 +219,52 @@ class Store:
             "confirmed_at": latest.confirmed_at,
         })
         return latest
+
+    def save_value_review(self, review: ValueReview) -> ValueReview:
+        """Store a Value Review decision once, with its stage event (D31). A key
+        already decided is refused: a decision is never edited."""
+        if self._batch_id is None:
+            raise RuntimeError("a Value Review decision is saved inside an open batch")
+        if not isinstance(review, ValueReview):
+            raise TypeError(f"expected ValueReview, not {type(review).__name__}")
+        if review.decided_at is not None or review.batch_id is not None:
+            raise ValueError("when and in which batch a decision was stored is set by the store")
+        saved = replace(review, decided_at=self._clock(), batch_id=self._batch_id)
+        with self._atomic():
+            key = (saved.supplier, saved.supplier_article_number, saved.column, saved.raw)
+            if self.value_review(*key) is not None:
+                raise ValueError(f"{saved.supplier} {saved.supplier_article_number} {saved.column} "
+                                 f"{saved.raw!r} is already decided")
+            self.conn.execute(
+                "INSERT INTO value_reviews (supplier, supplier_article_number, column_header, raw, proposed,"
+                " decision, value, decided_by, decided_at, pending_batch, batch_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (saved.supplier, saved.supplier_article_number, saved.column, provenance.to_json(saved.raw),
+                 saved.proposed, saved.decision.value, saved.value, saved.decided_by, saved.decided_at,
+                 saved.pending_batch, saved.batch_id),
+            )
+            self.log_stage("value_review", {
+                "supplier": saved.supplier, "supplier_article_number": saved.supplier_article_number,
+                "column": saved.column, "raw": saved.raw, "proposed": saved.proposed,
+                "decision": saved.decision.value, "value": saved.value, "decided_by": saved.decided_by,
+                "decided_at": saved.decided_at, "pending_batch": saved.pending_batch,
+            })
+        return saved
+
+    def value_review(self, supplier: str, supplier_article_number: str, column: str, raw) -> ValueReview | None:
+        """The decision for this repaired cell, or None. `raw` is matched as JSON,
+        so a number and its text are different keys."""
+        row = self.conn.execute(
+            "SELECT proposed, decision, value, decided_by, decided_at, pending_batch, batch_id"
+            " FROM value_reviews WHERE supplier = ? AND supplier_article_number = ? AND column_header = ?"
+            " AND raw = ?",
+            (supplier, supplier_article_number, column, provenance.to_json(raw)),
+        ).fetchone()
+        if row is None:
+            return None
+        proposed, decision, value, decided_by, decided_at, pending_batch, batch_id = row
+        return ValueReview(supplier, supplier_article_number, column, raw, proposed, Decision(decision), value,
+                           decided_by, pending_batch, decided_at, batch_id)
 
     def mappings(self, supplier: str) -> list[SupplierMapping]:
         """Every stored version for the Supplier, oldest first, confirmed or not."""
