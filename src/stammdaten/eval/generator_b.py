@@ -6,7 +6,8 @@ Usage:
 Writes into `input/supplier_b/` (gitignored, D16):
 - the price list workbook;
 - `ground_truth.csv`: every row that should reach the export, as its Article
-  Record should hold it (D25: exact strings);
+  Record should hold it (D25: exact strings); a row held for Value Review is
+  in it as the record holds it once a human has accepted the repair (D31);
 - `expected_rejections.csv`: every row the rules should reject, with field and rule;
 - `mess.json`: B's own list of the mess it planted, kind by kind, with the rows.
 
@@ -45,7 +46,7 @@ def file_name(seed: int) -> str:
 @dataclass(frozen=True)
 class Mess:
     description: str
-    outcome: str  # "accept", or "reject <field> <rule>" under D11/D22 as they stand
+    outcome: str  # "accept", "review <field>" (D31), or "reject <field> <rule>" under D11/D22
 
 
 # B's own list of planted mess (D16). Rejections follow D22 unchanged (D27).
@@ -63,7 +64,7 @@ MESS = {
                                     "reject supplier_article_number identifier.number_cell"),
     "gtin.number_cell": Mess("EAN stored as a number", "reject gtin identifier.number_cell"),
     "gtin.number_cell_lost_zero": Mess("EAN with prefix 02 stored as a number, so 12 digits",
-                                       "reject gtin identifier.number_cell"),
+                                       "review gtin"),
     "gtin.scientific_number": Mess("EAN as a number cell in scientific notation, digits lost",
                                    "reject gtin identifier.number_cell"),
     "gtin.scientific_text": Mess("EAN as text in scientific notation, German comma",
@@ -101,7 +102,11 @@ COUNTS = {
     "weight.missing": 20,
     "weight.text": 10,
 }
-REJECTING = [k for k in COUNTS if MESS[k].outcome != "accept"]
+# Kinds that keep a row out of the first run's export, each on rows of its own.
+# Placement goes by this list, so moving a kind from Rejection to Value Review
+# (D31) leaves the seed's workbook, and its pin, as it was.
+APART = [k for k in COUNTS if MESS[k].outcome != "accept"]
+REJECTING = [k for k in APART if MESS[k].outcome.startswith("reject ")]
 # Below the minimum the gaps don't fit on the accepted rows; above the maximum
 # the slash style runs out of distinct part numbers (2,673 of them).
 MIN_ROWS, MAX_ROWS = 100, 10_000
@@ -164,11 +169,11 @@ def generate(seed: int = SEED, rows: int = ROWS) -> dict:
     rng = random.Random(seed)
     numbers = list(range(rows))
 
-    # Rejecting kinds on disjoint rows, so each rejected row fails for one reason.
+    # Rejecting and reviewed kinds on disjoint rows, so each such row has one reason.
     kinds: dict[int, set[str]] = {n: set() for n in numbers}
     pool = numbers[:]
     rng.shuffle(pool)
-    for kind in REJECTING:
+    for kind in APART:
         for n in pool[:COUNTS[kind]]:
             kinds[n].add(kind)
         pool = pool[COUNTS[kind]:]
@@ -177,7 +182,7 @@ def generate(seed: int = SEED, rows: int = ROWS) -> dict:
     # One gap per field and row, so mess.json never lists a row under a kind it lost.
     accepted = [n for n in numbers if n not in rejected]
     for kind, count in COUNTS.items():
-        if kind not in REJECTING:
+        if kind not in APART:
             field = kind.split(".")[0]
             free = [n for n in accepted if not any(x.split(".")[0] == field for x in kinds[n])]
             for n in rng.sample(free, count):

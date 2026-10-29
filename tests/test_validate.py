@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from stammdaten.validate import check_gtin, check_identifier, gtin_check_digit
+from stammdaten.validate import check_gtin, check_identifier, gtin_check_digit, repair_gtin
 
 from mess_tags import mess
 
@@ -65,6 +65,44 @@ def test_leading_zeros_never_change_the_check_digit(body, zeros):
 ])
 def test_check_gtin(value, cell_type, rule):
     assert check_gtin(value, cell_type) == rule
+
+
+# --- GTIN repair: a number cell that lost its leading zeros (D11, D31)
+
+
+@pytest.mark.parametrize("value, cell_type, repaired", [
+    mess("gtin.number_cell_lost_zero", 212345678909, "n", "0212345678909"),
+    (36000291452, "n", "0036000291452"),  # GS1 example GTIN-12 036000291452, two zeros lost
+    (96385074, "n", "0000096385074"),  # GTIN-8 as a number: padded to 13; edit picks another length
+    (212345678908, "n", None),  # fails the check digit once padded
+    mess("gtin.number_cell", 4006381333931, "n", None),  # 13 digits: nothing lost, D31 keeps the Rejection
+    (40063813339310, "n", None),  # 14 digits
+    mess("gtin.scientific_number", 2.01234e12, "n", None),  # digits already lost
+    (212345678909.0, "n", None),  # a float is never repaired, even a whole one
+    (0, "n", None),
+    (-212345678909, "n", None),
+    ("212345678909", "s", None),  # a text cell lost nothing; check_gtin decides
+    (212345678909, "s", None),  # only a number cell is repaired, whatever the value's type
+    ("#N/A", "e", None),
+])
+def test_repair_gtin(value, cell_type, repaired):
+    assert repair_gtin(value, cell_type) == repaired
+
+
+@given(st.text(alphabet="0123456789", min_size=11, max_size=11))
+def test_repair_restores_a_gtin13_with_a_leading_zero(digits):
+    gtin = "0" + digits + str(gtin_check_digit("0" + digits))
+    assert repair_gtin(int(gtin), "n") == (gtin if int(gtin) > 0 else None)
+
+
+@given(st.integers(min_value=-10**15, max_value=10**15))
+def test_repair_only_pads(value):
+    # The repair's shape: zeros in front of the source's own digits, never a new digit (rule 1).
+    repaired = repair_gtin(value, "n")
+    if repaired is not None:
+        assert len(repaired) == 13 and int(repaired) == value
+        assert repaired.lstrip("0") == str(value)
+        assert check_gtin(repaired, "s") is None
 
 
 @pytest.mark.parametrize("lit", [l for l in LITERALS if l["field"] == "gtin"], ids=literal_id)

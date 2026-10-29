@@ -9,10 +9,11 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from stammdaten import mapping, provenance
+from stammdaten import mapping, provenance, value_review
 from stammdaten.mapping import MappingState, SupplierMapping, UnconfirmedMapping
 from stammdaten.provenance import ProvenanceRecord, StageEvent
 from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.value_review import Decision, ValueReview
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS article_fields (
     kind TEXT NOT NULL,
     confidence REAL NOT NULL,
     batch_id TEXT NOT NULL REFERENCES batches(batch_id),
+    raw TEXT,
     PRIMARY KEY (supplier, supplier_article_number, field)
 );
 """
@@ -47,12 +49,15 @@ def _new_batch_id():
 def _state(field_value: FieldValue) -> dict:
     value = field_value.value
     source = field_value.source
-    return {
+    state = {
         "value": None if value is None else str(value),
         "source": {"file": source.file, "sheet": source.sheet, "column": source.column, "row": source.row},
         "kind": field_value.kind.value,
         "confidence": float(field_value.confidence),
     }
+    if field_value.raw is not None:  # only a repaired value has one (D31), so no other state changes
+        state["raw"] = field_value.raw
+    return state
 
 
 class Store:
@@ -61,7 +66,12 @@ class Store:
         self._clock = clock
         self._new_batch_id = new_batch_id
         self._batch_id = None
-        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA + ";" + mapping.SCHEMA)
+        conn.executescript(SCHEMA + provenance.SCHEMA + ";" + provenance.STAGE_SCHEMA + ";" + mapping.SCHEMA
+                           + ";" + value_review.SCHEMA)
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(article_fields)")]
+        if "raw" not in columns:  # a store from before D31
+            with conn:
+                conn.execute("ALTER TABLE article_fields ADD COLUMN raw TEXT")
 
     @classmethod
     def open(cls, path, **kwargs):
@@ -118,13 +128,13 @@ class Store:
                     continue
                 self.conn.execute(
                     "INSERT INTO article_fields"
-                    " (supplier, supplier_article_number, field, value, source, kind, confidence, batch_id)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    " (supplier, supplier_article_number, field, value, source, kind, confidence, batch_id, raw)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
                     " ON CONFLICT (supplier, supplier_article_number, field) DO UPDATE SET"
                     " value = excluded.value, source = excluded.source, kind = excluded.kind,"
-                    " confidence = excluded.confidence, batch_id = excluded.batch_id",
+                    " confidence = excluded.confidence, batch_id = excluded.batch_id, raw = excluded.raw",
                     (supplier, key, field, new["value"], provenance.to_json(new["source"]),
-                     new["kind"], new["confidence"], self._batch_id),
+                     new["kind"], new["confidence"], self._batch_id, provenance.to_json(new.get("raw"))),
                 )
                 provenance.write(self.conn, ProvenanceRecord(
                     batch_id=self._batch_id,
@@ -210,6 +220,52 @@ class Store:
         })
         return latest
 
+    def save_value_review(self, review: ValueReview) -> ValueReview:
+        """Store a Value Review decision once, with its stage event (D31). A key
+        already decided is refused: a decision is never edited."""
+        if self._batch_id is None:
+            raise RuntimeError("a Value Review decision is saved inside an open batch")
+        if not isinstance(review, ValueReview):
+            raise TypeError(f"expected ValueReview, not {type(review).__name__}")
+        if review.decided_at is not None or review.batch_id is not None:
+            raise ValueError("when and in which batch a decision was stored is set by the store")
+        saved = replace(review, decided_at=self._clock(), batch_id=self._batch_id)
+        with self._atomic():
+            key = (saved.supplier, saved.supplier_article_number, saved.column, saved.raw)
+            if self.value_review(*key) is not None:
+                raise ValueError(f"{saved.supplier} {saved.supplier_article_number} {saved.column} "
+                                 f"{saved.raw!r} is already decided")
+            self.conn.execute(
+                "INSERT INTO value_reviews (supplier, supplier_article_number, column_header, raw, proposed,"
+                " decision, value, decided_by, decided_at, pending_batch, batch_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (saved.supplier, saved.supplier_article_number, saved.column, provenance.to_json(saved.raw),
+                 saved.proposed, saved.decision.value, saved.value, saved.decided_by, saved.decided_at,
+                 saved.pending_batch, saved.batch_id),
+            )
+            self.log_stage("value_review", {
+                "supplier": saved.supplier, "supplier_article_number": saved.supplier_article_number,
+                "column": saved.column, "raw": saved.raw, "proposed": saved.proposed,
+                "decision": saved.decision.value, "value": saved.value, "decided_by": saved.decided_by,
+                "decided_at": saved.decided_at, "pending_batch": saved.pending_batch,
+            })
+        return saved
+
+    def value_review(self, supplier: str, supplier_article_number: str, column: str, raw) -> ValueReview | None:
+        """The decision for this repaired cell, or None. `raw` is matched as JSON,
+        so a number and its text are different keys."""
+        row = self.conn.execute(
+            "SELECT proposed, decision, value, decided_by, decided_at, pending_batch, batch_id"
+            " FROM value_reviews WHERE supplier = ? AND supplier_article_number = ? AND column_header = ?"
+            " AND raw = ?",
+            (supplier, supplier_article_number, column, provenance.to_json(raw)),
+        ).fetchone()
+        if row is None:
+            return None
+        proposed, decision, value, decided_by, decided_at, pending_batch, batch_id = row
+        return ValueReview(supplier, supplier_article_number, column, raw, proposed, Decision(decision), value,
+                           decided_by, pending_batch, decided_at, batch_id)
+
     def mappings(self, supplier: str) -> list[SupplierMapping]:
         """Every stored version for the Supplier, oldest first, confirmed or not."""
         cursor = self.conn.execute(
@@ -248,7 +304,7 @@ class Store:
 
     def _current_states(self, supplier: str, key: str) -> dict[str, dict]:
         cursor = self.conn.execute(
-            "SELECT field, value, source, kind, confidence, batch_id FROM article_fields"
+            "SELECT field, value, source, kind, confidence, batch_id, raw FROM article_fields"
             " WHERE supplier = ? AND supplier_article_number = ?",
             (supplier, key),
         )
@@ -261,7 +317,7 @@ class Store:
     def records(self, supplier: str) -> list[ArticleRecord]:
         """Every current record of the Supplier, in supplier article number order."""
         cursor = self.conn.execute(
-            "SELECT supplier_article_number, field, value, source, kind, confidence, batch_id"
+            "SELECT supplier_article_number, field, value, source, kind, confidence, batch_id, raw"
             " FROM article_fields WHERE supplier = ? ORDER BY supplier_article_number",
             (supplier,),
         )
@@ -277,14 +333,17 @@ class Store:
         return provenance.read_stage_events(self.conn)
 
 
-def _field_state(value, source, kind, confidence, batch_id) -> dict:
-    return {
+def _field_state(value, source, kind, confidence, batch_id, raw) -> dict:
+    state = {
         "value": value,
         "source": provenance.from_json(source),
         "kind": kind,
         "confidence": confidence,
         "batch_id": batch_id,
     }
+    if raw is not None:  # stored as JSON, so the number a cell held stays a number
+        state["raw"] = provenance.from_json(raw)
+    return state
 
 
 def _record(states: dict[str, dict]) -> ArticleRecord:
@@ -298,5 +357,6 @@ def _record(states: dict[str, dict]) -> ArticleRecord:
             source=Source(**state["source"]),
             kind=FieldKind(state["kind"]),
             confidence=state["confidence"],
+            raw=state.get("raw"),
         )
     return ArticleRecord(**values)

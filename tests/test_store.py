@@ -249,6 +249,71 @@ def test_unchanged_record_writes_nothing(store):
     assert rows(store, "SELECT DISTINCT batch_id FROM article_fields") == [("batch-1",)]
 
 
+REPAIRED = FieldValue("0212345678909", SRC, FieldKind.RULE, 1.0, raw=212345678909)
+
+
+def test_raw_value_is_stored_and_read_back(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+
+    assert store.get(SUPPLIER, "A-1001").gtin == REPAIRED
+    assert store.records(SUPPLIER)[0].gtin == REPAIRED
+
+
+def test_provenance_keeps_the_raw_value_of_a_repaired_field(store):
+    # D31: the number as the cell held it, not its text, beside the padded value.
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+
+    [gtin] = [r for r in store.provenance() if r.field == "gtin"]
+    assert gtin.new == {
+        "value": "0212345678909",
+        "source": {"file": "prices.xlsx", "sheet": "Sheet1", "column": "EAN", "row": 7},
+        "kind": "rule",
+        "confidence": 1.0,
+        "raw": 212345678909,
+    }
+
+
+def test_unchanged_repaired_record_writes_nothing(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+
+    assert [r for r in store.provenance() if r.batch_id == second] == []
+
+
+def test_raw_change_alone_is_a_write(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=replace(REPAIRED, raw="212345678909")))
+
+    [gtin] = [r for r in store.provenance() if r.batch_id == second]
+    assert gtin.old["raw"] == 212345678909 and gtin.new["raw"] == "212345678909"
+
+
+def test_a_store_from_before_d31_gets_the_raw_column(tmp_path):
+    path = tmp_path / "store.sqlite"
+    old = Store(sqlite3.connect(path))
+    old.open_batch(started_by="marcos")
+    old.upsert(SUPPLIER, make_record())
+    old.close_batch()
+    old.conn.execute("ALTER TABLE article_fields DROP COLUMN raw")
+    old.conn.commit()
+    old.conn.close()
+
+    store = Store(sqlite3.connect(path))
+    assert "raw" in [c[1] for c in rows(store, "PRAGMA table_info(article_fields)")]
+    assert store.get(SUPPLIER, "A-1001") == make_record()
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(gtin=REPAIRED))
+    assert store.get(SUPPLIER, "A-1001").gtin == REPAIRED
+
+
 def test_field_write_rolls_back_when_provenance_write_fails(store, monkeypatch):
     calls = []
 

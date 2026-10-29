@@ -9,8 +9,9 @@ import pytest
 from stammdaten.mapping import Column, Constant, Missing, SameAs, SupplierMapping, UnconfirmedMapping, store_confirmed_file
 from stammdaten.reader import RawCell, RawRow, read_xlsx
 from stammdaten.record import FieldKind, FieldValue, Source
-from stammdaten.rows import Rejection, process_rows
+from stammdaten.rows import Held, Rejection, process_rows
 from stammdaten.store import Store
+from stammdaten.value_review import Decision, ValueReview
 
 from mess_tags import mess
 from test_store import Ticker
@@ -218,10 +219,14 @@ def test_a_mapped_missing_manufacturer_part_number_is_flagged(store):
 @pytest.mark.parametrize("cells, field, rule", [
     ({"Nr": (None, None)}, "supplier_article_number", "identifier.missing"),
     ({"Nr": (10100, "n")}, "supplier_article_number", "identifier.number_cell"),
+    # Only a GTIN is repaired (D11, D31): padded, this would pass a GTIN check digit.
+    ({"Nr": (212345678909, "n")}, "supplier_article_number", "identifier.number_cell"),
     ({"Nr": ("   ", "s")}, "supplier_article_number", "identifier.missing"),  # D22: blank is missing
     ({"Nr": ("#N/A", "e")}, "supplier_article_number", "identifier.missing"),
     ({"EAN": ("2000000000016", "s")}, "gtin", "gtin.check_digit"),
-    ({"EAN": (4006381333931, "n")}, "gtin", "identifier.number_cell"),
+    ({"EAN": (4006381333931, "n")}, "gtin", "identifier.number_cell"),  # 13 digits: no repair (D31)
+    ({"EAN": (2.01234e12, "n")}, "gtin", "identifier.number_cell"),  # scientific: digits lost (D11)
+    ({"EAN": (212345678908, "n")}, "gtin", "identifier.number_cell"),  # fails the check digit once padded
     mess("name.missing", {"Text": (None, None)}, "name", "name.missing"),
     ({"Text": ("#N/A", "e")}, "name", "name.missing"),
     ({"Preis": ("12,50", "s")}, "net_purchase_price", "price.unreadable"),
@@ -286,7 +291,82 @@ def test_the_run_logs_its_counts(confirmed):
             raw(row=4, Nr=("100-3", "s"))]
     process_rows(confirmed, SUPPLIER, rows)
     assert len(events(confirmed, "reject")) == 2
-    assert events(confirmed, "normalise") == [{"supplier": SUPPLIER, "rows": 3, "accepted": 2, "rejected": 1}]
+    assert events(confirmed, "normalise") == [{"supplier": SUPPLIER, "rows": 3, "accepted": 2, "rejected": 1,
+                                               "held": 0}]
+
+
+# --- Value Review: a GTIN that lost its leading zeros (D10, D11, D31)
+
+LOST_ZERO = (212345678909, "n")  # 0212345678909 as a number cell holds it
+
+
+def decide(store, decision, value, nr="100-1", raw=212345678909):
+    store.save_value_review(ValueReview(SUPPLIER, nr, "EAN", raw, "0212345678909", decision, value,
+                                        decided_by="Tester", pending_batch="run-0"))
+
+
+def test_a_repaired_gtin_holds_its_row_for_value_review(confirmed):
+    rows = [raw(row=2), raw(row=3, Nr=("100-2", "s"), EAN=LOST_ZERO),
+            raw(row=4, Nr=("100-3", "s"))]
+    result = process_rows(confirmed, SUPPLIER, rows)
+
+    assert [r.supplier_article_number.value for r in result.accepted] == ["100-1", "100-3"]
+    assert result.rejections == []
+    assert result.held == [Held(FILE, SHEET, 3, "100-2", "EAN", "C", 212345678909, "0212345678909")]
+    assert confirmed.get(SUPPLIER, "100-2") is None  # a held row doesn't reach the store or the export
+    assert events(confirmed, "value_review_pending") == [{
+        "file": FILE, "sheet": SHEET, "row": 3, "supplier": SUPPLIER, "supplier_article_number": "100-2",
+        "header": "EAN", "column": "C", "raw": 212345678909, "proposed": "0212345678909",
+    }]
+    assert events(confirmed, "reject") == []
+    assert events(confirmed, "normalise") == [{"supplier": SUPPLIER, "rows": 3, "accepted": 2, "rejected": 0,
+                                               "held": 1}]
+
+
+@pytest.mark.parametrize("decision, value", [
+    (Decision.ACCEPTED, "0212345678909"),
+    (Decision.EDITED, "00212345678909"),
+])
+def test_a_stored_decision_gives_the_record_its_gtin(confirmed, decision, value):
+    decide(confirmed, decision, value)
+    result = process_rows(confirmed, SUPPLIER, [raw(EAN=LOST_ZERO)])
+
+    assert result.held == [] and result.rejections == []
+    (record,) = result.accepted
+    assert record.gtin == FieldValue(value, src("EAN", 2), FieldKind.RULE, 1.0, raw=212345678909)
+    assert confirmed.get(SUPPLIER, "100-1") == record
+    assert events(confirmed, "value_review_pending") == []
+
+
+def test_a_rejected_repair_rejects_the_row(confirmed):
+    decide(confirmed, Decision.REJECTED, None)
+    result = process_rows(confirmed, SUPPLIER, [raw(EAN=LOST_ZERO)])
+
+    assert result.accepted == [] and result.held == []
+    assert result.rejections == [Rejection(FILE, SHEET, 2, "gtin", "gtin.review_rejected", "C", 212345678909)]
+    assert confirmed.get(SUPPLIER, "100-1") is None
+    assert events(confirmed, "normalise") == [{"supplier": SUPPLIER, "rows": 1, "accepted": 0,
+                                               "rejected": 1, "held": 0}]
+
+
+@pytest.mark.parametrize("nr, raw_value", [
+    ("100-2", 212345678909),  # another article
+    ("100-1", 36000291452),  # the cell changed: asked again (D31)
+])
+def test_a_decision_applies_only_to_its_own_cell(confirmed, nr, raw_value):
+    decide(confirmed, Decision.ACCEPTED, "0212345678909")
+    result = process_rows(confirmed, SUPPLIER, [raw(Nr=(nr, "s"), EAN=(raw_value, "n"))])
+
+    assert result.accepted == []
+    assert [h.raw for h in result.held] == [raw_value]
+
+
+def test_a_row_rejected_for_another_field_makes_no_review_item(confirmed):
+    result = process_rows(confirmed, SUPPLIER, [raw(EAN=LOST_ZERO, Text=(None, None))])
+
+    assert [(r.field, r.rule) for r in result.rejections] == [("name", "name.missing")]
+    assert result.held == []
+    assert events(confirmed, "value_review_pending") == []
 
 
 # --- Supplier A end to end on the fixture: reader, A's confirmed mapping, normalisation

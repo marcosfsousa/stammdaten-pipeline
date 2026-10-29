@@ -117,14 +117,14 @@ def test_the_run_event_holds_the_counts(store, tmp_path):
     # has no German name (test_rows). Written is anchored to the file itself.
     with out.open(encoding="utf-8", newline="") as f:
         written = len(list(csv.reader(f, delimiter=";"))) - 1
-    expected = {"supplier": "WAGO", "file": str(out), "read": 31, "accepted": 30, "rejected": 1,
+    expected = {"supplier": "WAGO", "file": str(out), "read": 31, "accepted": 30, "rejected": 1, "held": 0,
                 "written": written, "rejected_at_export": 0}
     assert written == 30
     [event] = [e for e in store.stage_events() if e.stage == "run"]
     assert event.payload == expected
     assert event.batch_id == result.batch_id
-    assert (result.read, result.accepted, result.rejected, result.written, result.rejected_at_export) == (
-        31, 30, 1, 30, 0)
+    assert (result.read, result.accepted, result.rejected, result.held, result.written,
+            result.rejected_at_export) == (31, 30, 1, 0, 30, 0)
 
 
 def test_accepted_is_written_plus_rejected_at_export(store, tmp_path):
@@ -322,7 +322,7 @@ def test_the_command_runs_and_reports(tmp_path, capsys):
 
     assert code == 0 and out.exists()
     printed = capsys.readouterr().out
-    assert "read 31, accepted 30, rejected 1, written 30, rejected at export 0" in printed
+    assert "read 31, accepted 30, rejected 1, held 0, written 30, rejected at export 0" in printed
     events = Store.open(db).stage_events()
     assert [e.stage for e in events][-1] == "run"
 
@@ -386,7 +386,7 @@ def test_the_command_runs_on_the_stored_mapping(tmp_path, capsys):
     run_command(tmp_path)  # confirms A's mapping file into the store
     code, db = run_command(tmp_path, "--stored-mapping")
     assert code == 0
-    assert "read 31, accepted 30, rejected 1, written 30" in capsys.readouterr().out
+    assert "read 31, accepted 30, rejected 1, held 0, written 30" in capsys.readouterr().out
     assert len(Store.open(db).mappings("WAGO")) == 1
 
 
