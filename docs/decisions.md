@@ -524,6 +524,33 @@ Ruled by the author on 29.10.2026, before the code.
 - **Confidence (D29) is unchanged:** a lost-zero cell still fails `check_gtin` there, so Confidence counts only cells accepted without review. B's `EAN` stays at 362/400.
 - **B's expected outcome changes with it** (D27, amended): 34 Rejections, 366 ground-truth rows. Scoring held rows and Value Review decisions in the eval is #18's job.
 
+## 29.10.2026: Plan session 9
+
+**D32. The eval on A and B with the LLM step (#18; applies D25, D30, D31).**
+Ruled by the author on 29.10.2026, before the code.
+- **The LLM call stays outside the harness.** A new entry point, `python -m stammdaten.eval`, joins the LLM side: it builds `GroqLLM` and hands the harness a proposer. `harness.py` stays deterministic, as the rule 2 import test already requires.
+  - `python -m stammdaten eval` stays and makes no LLM call: every Supplier runs with its mapping file, mapping accuracy is reported as by construction, and the corrections per Confidence band as not measured. It is the offline baseline, and what the gate tests run.
+  - Alternative: one eval command on the LLM side. Reason against: `__main__.py` stays deterministic (D29).
+- **B's mapping truth is a committed file,** `src/stammdaten/suppliers/supplier_b.toml`, written from the author's confirmed version 1 in their store and checked against it field by field before it is committed. A's truth stays `wago_v0926.toml`. This settles the question D30 left to #18.
+- **Corrections are counted from a scripted confirmation in the fresh store.** After the proposal, the eval calls `confirm()` with an answer for every proposed column and an entry for every field no column fills, all taken from the truth file: a human who knows the right mapping. This logs real `mapping_review` events, so D30's rules apply as written: only events from finished batches count, and `none` proposals are a separate count, outside the Confidence bands. The eval confirms as `eval:<by>`, so its log never reads like a human's confirmation.
+  - The mapping that confirmation stores must have the truth file's headers and field entries. If it doesn't, that Supplier's eval run is refused, and the eval fails (D25).
+  - Alternative: compute "corrected" as proposal ≠ truth, with no confirmation. Reason against: it bypasses the events D30 ruled on.
+- **A is proposed by the LLM as well.** Its mapping accuracy then compares a real proposal with the hand-coded mapping, against A's baseline (`docs/eval-baseline.md`). If time runs short, cut item 3 ("LLM proposals for A") still applies.
+- **Held rows: up to two runs per Supplier.**
+  - Run 1 gives the share of rows sent to Value Review: rows held ÷ rows read (D25). It is now measured for every Supplier, so A reports its share as a number, not as "not measured".
+  - The eval decides each held item from the ground truth and records it through the Value Review store (`eval:<by>`):
+    - accept, if the ground truth's GTIN for that row is the proposed value;
+    - `edit`, if it is another padding of the same digits;
+    - reject, if the row is not in the ground truth.
+    - *Amended 29.10.2026 after the PR #52 review, ruled by the author:* reject also when the ground truth holds the row with an empty GTIN, or with a GTIN that is not a padding of the cell's number. No edit can reach such a value, since an edit never types one (rule 1), so the identifier gate then misses that row.
+  - The share of items whose proposal needed correcting (edit or reject) is reported.
+  - A second run applies the decisions. It happens only when run 1 held rows. Identifier exact match, field accuracy and Rejections are scored on the last run.
+  - Alternative: one run, scored on the ground truth without the held rows. Reason against: it shrinks the 100 % gate.
+- **Expected Rejections are scored but don't gate.** The `reject` events of the scored run are compared with `expected_rejections.csv` by row, field and rule: matched, missing and unexpected. Only identifiers gate (D25), and a Rejection of a ground-truth row already fails that gate. A has no file of expected Rejections; its result says "not measured".
+- **The model and the prompt version are recorded with the numbers,** per Supplier, in `results.json` and the summary: the model, request ID and token usage from the proposal batch's `llm_call` event, and the prompt version from its `mapping_proposal` events. Without an LLM step, the result says so.
+- **A refused proposal, a failed LLM call, or a missing input fails the eval** (D25). B is read from `input/supplier_b/`. If it is missing, the message names the generator command (`python -m stammdaten.eval.generator_b`).
+  - *Added 29.10.2026 after the PR #52 review, ruled by the author:* so does an input file the eval can't use, such as an empty ground truth, a CSV without a column it needs, or a malformed mapping or pin file. It refuses that Supplier only: the other Suppliers still run and `results.json` is still written. Before the fix it stopped the whole eval with a traceback.
+
 ## Open: next session
 
 Next work: see open GitHub issues.

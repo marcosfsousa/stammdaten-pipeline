@@ -6,7 +6,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Start of every session
 
-1. Read `docs/decisions.md` for D1–D31 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
+1. Read `docs/decisions.md` for D1–D32 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
 2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
 3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
 
@@ -65,7 +65,14 @@ Plan session 8 is done (28.–29.10.2026; hours and any slip in the timelog). #1
 - **A** on V0926 is unchanged: 30,907 read, 30,900 accepted, 7 rejected, 0 held.
 - Confidence (D29) is unchanged: B's `EAN` stays at 362/400. GTINs stored as numbers, decided once per Supplier Mapping (JUNG), are item 15 on the weeks 3–4 list.
 
-**Next: #18 (eval on A and B)**, plan session 9, unblocked by #17. B joins `SUPPLIERS` in `harness.py`; #18 scores the expected Rejections, the held rows and the Value Review decisions (D31), counts `mapping_review` events only from finished batches (D30), and decides whether its fresh eval store needs a mapping file for B.
+Plan session 9 (29.10.2026; hours and any slip in the timelog). #18 is done (PR #52): D32, the eval on A and B with the LLM step.
+- **Two commands.** `python -m stammdaten.eval` (new `src/stammdaten/eval/__main__.py`, on the LLM side) hands the deterministic harness a proposer. `python -m stammdaten eval` runs the same eval with no LLM step.
+- **Per Supplier, with the LLM step:** a proposal batch (pin, read, one call), then a scripted confirmation from the mapping file by `eval:<by>`, checked to give the file exactly before anything is written, then a run on the stored mapping. B's mapping truth is `src/stammdaten/suppliers/supplier_b.toml`, a copy of the author's confirmed version 1; a test holds its headers equal to the generator's.
+- **Held rows,** with or without the LLM step: decided from the ground truth (`metrics.value_review_truth`: accept, another padding, or reject), recorded as `eval:<by>`, and the run repeated. Scored on the last run.
+- **New metrics** in `metrics.py`: `corrections` (bands, with `none` apart), `rejection_match` (row, field, rule against `expected_rejections.csv`; reported, not gated), `value_review_truth`. `harness.mapping_reviews` counts only finished batches (D30). `results.json` records each call's model, prompt version, request ID and tokens.
+- **The first real eval** (29.10.2026, commit `13a618e`, `out/eval/20261029-143402/`, results in `docs/eval-baseline.md`) passed: identifiers 31/31 and 366/366; B's mapping 12/12, Rejections 34/34, 5/400 rows held, all 5 repairs right; A's mapping **15/21**, with 5 of the 12 proposals in the top Confidence band wrong (both translated names → `name`, `Preiseinheit`, `VPE` → `unit`, the customs tariff number → `manufacturer_part_number`). For text fields Confidence measures only how often a column is filled (D29). One call per Supplier is one sample, not a measurement.
+
+**Next: #19 (results report)**, plan session 10.
 
 **For reference:**
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.

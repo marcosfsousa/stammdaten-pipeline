@@ -1,0 +1,39 @@
+# Supplier Mapping for Supplier B, the synthetic price list from generator B
+# (seed 13; D27). The eval's mapping truth for B (D32): a copy of version 1 as
+# the author confirmed it in their store with `python -m stammdaten confirm`
+# (D30), from the first real Mapping Proposal (batch 20261028-125506-725a).
+# A changed confirmation in the store is not copied here by any code.
+
+supplier = "B"
+confirmed_by = "Marcos"
+confirmed_on = "2026-10-28"
+
+# B's header row, in order.
+headers = [
+    "Art.-Nr.",
+    "Hersteller",
+    "Herst.-Nr.",
+    "EAN",
+    "EAN Karton",
+    "Kurztext",
+    "Preis",
+    "Preismenge",
+    "Währung",
+    "ME",
+    "Gewicht kg",
+    "Warengruppe",
+]
+
+# `EAN Karton` and `Warengruppe` feed no field.
+[fields]
+supplier_article_number = { column = "Art.-Nr." }
+manufacturer_part_number = { column = "Herst.-Nr." }
+gtin = { column = "EAN" }
+manufacturer = { column = "Hersteller" }
+name = { column = "Kurztext" }
+net_purchase_price = { column = "Preis", per = "Preismenge" }
+currency = { column = "Währung" }
+unit = { column = "ME" }
+weight = { column = "Gewicht kg" }
+# Derived from the column header, as for A (D20).
+weight_unit = { constant = "kg", kind = "rule" }
