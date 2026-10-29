@@ -105,6 +105,8 @@ Both run A (WAGO V0926, `python scripts/fetch_v0926.py`) and B (`python -m stamm
 
 The summary shows identifier exact match, mapping accuracy per column and field accuracy per Field Kind next to these. The full results go to `results.json` in the same folder, with the commit they were measured on. The eval exits 1 if identifier exact match is below 100 % for any Supplier, if a Supplier's proposal, confirmation or run is refused, or if an input file is missing; the Rejections and the other metrics are reported, not gated. It refuses to start, also with exit 1, in a `--workdir` that already holds a store, or with two Suppliers of one name, since either would score records this run didn't produce. It is manual and never runs in CI.
 
+The measured numbers are in `docs/eval-baseline.md`, and what they show and don't show is in the results report, `docs/results.md`.
+
 ## Data-file guard
 
 `scripts/check_data_files.py` blocks `.xlsx .xls .xlsm .xlsb .ods .csv .tsv .zip .gz .tar .7z .xml .db .sqlite` outside `tests/fixtures/` and `src/stammdaten/eval/ground_truth/` (D16). It runs as the pre-commit hook and as a step in CI. Fetched files go in `input/`, run output in `out/`; both are gitignored.
