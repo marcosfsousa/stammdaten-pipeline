@@ -73,6 +73,25 @@ def test_a_decided_item_is_no_longer_pending(store):
     assert pending_items(store, SUPPLIER).items == (HELD_3,)
 
 
+def test_a_later_failed_run_is_named(store):
+    # PR #50 review: the items come from an older finished run; the human is told.
+    finished = run(store)
+    failed = run(store, status="failed")
+    pending = pending_items(store, SUPPLIER)
+    assert (pending.batch_id, pending.later_failed) == (finished, (failed,))
+    _, said = prompts(pending, Human(**{"100-2": "a", "100-3": "a"}, **CONFIRM))
+    assert f"run {failed}" in said and "failed" in said
+
+
+def test_no_later_failed_run_says_nothing_of_one(store):
+    run(store, status="failed")
+    run(store)
+    pending = pending_items(store, SUPPLIER)
+    assert pending.later_failed == ()
+    _, said = prompts(pending, Human(**{"100-2": "a", "100-3": "a"}, **CONFIRM))
+    assert "failed" not in said
+
+
 def test_no_finished_run_is_refused(store):
     run(store, status="failed")
     with pytest.raises(ReviewRefused, match="no finished run"):

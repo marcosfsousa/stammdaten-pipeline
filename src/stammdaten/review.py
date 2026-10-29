@@ -20,6 +20,9 @@ class Pending:
 
     batch_id: str
     items: tuple[Held, ...]
+    # Runs of the Supplier after this one that didn't finish (PR #50 review). A
+    # run counts once it logged `normalise`; one refused earlier names no Supplier.
+    later_failed: tuple[str, ...] = ()
 
 
 def pending_items(store: Store, supplier: str) -> Pending:
@@ -32,6 +35,7 @@ def pending_items(store: Store, supplier: str) -> Pending:
     if not finished:
         raise ReviewRefused(f"no finished run for {supplier}")
     batch = finished[-1]
+    later = tuple(b for b in runs[runs.index(batch) + 1:] if store.batch_status(b) != "finished")
     items = []
     for e in events:
         if e.batch_id != batch or e.stage != "value_review_pending" or e.payload["supplier"] != supplier:
@@ -41,7 +45,7 @@ def pending_items(store: Store, supplier: str) -> Pending:
                     p["raw"], p["proposed"])
         if store.value_review(supplier, item.supplier_article_number, item.header, item.raw) is None:
             items.append(item)
-    return Pending(batch, tuple(items))
+    return Pending(batch, tuple(items), later)
 
 
 def record(store: Store, reviews: list[ValueReview]) -> list[ValueReview]:
@@ -69,6 +73,9 @@ def interact(pending: Pending, supplier: str, by: str, ask, say) -> list[ValueRe
     Returns them, or None if the human doesn't confirm. Writes nothing."""
     require_named(by)
     say(f"{len(pending.items)} repaired GTIN(s) from run {pending.batch_id} wait for Value Review.")
+    for batch in pending.later_failed:
+        say(f"A later run {batch} of {supplier} did not finish (failed or still open); "
+            f"these items are from the latest finished run, {pending.batch_id}.")
     say("A number cell lost the GTIN's leading zeros; the check digit can't confirm the padding, "
         "because leading zeros never change it.")
     say("Answer a to accept the repair, edit <GTIN> for another padding of the same digits, r to reject the row.")
