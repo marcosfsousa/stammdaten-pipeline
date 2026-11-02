@@ -596,7 +596,7 @@ Total: 9–9.5 sessions (18–19 plan hours) with item 1 at its full box, the re
 
 **Rulings for Kaiser:** D34 (reading and exporting real files) and D35 (Kaiser's rules).
 
-**Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`) and holds `G` or `KG`; column G is Preisgruppe.
+**Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`), holding `G`, `KG` or empty (36 rows, which have no weight); column G is Preisgruppe.
 
 **D34. Reading and exporting real files: repeated headers and unit tables.**
 Ruled by the author on 02.11.2026, before the code. Both rules apply to every Supplier. They amend D21 and D23; the amendment markers are added to both on the issue's branch when the code lands.
