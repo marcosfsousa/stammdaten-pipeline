@@ -46,7 +46,7 @@ Found in all four files: every EAN has 13 digits, there are **no EAN-8** codes a
 
 - **File:** https://assets.kaiser-elektro.de/misc/PD_Excel_DE-Kaiser-Preisdaten_20260701.zip. The ZIP holds the XLSX plus `__MACOSX` junk files.
 - **Size:** about 5,175 rows.
-- **Headers:** Artikelnummer, Preis, Währung, Preismengeneinheit, Einheit, …, EAN/GTIN, Pro Name, EAN/GTIN PAK/KAR/PAL, Einzelgewicht with a separate unit column (G), and dimensions.
+- **Headers:** Artikelnummer, Preis, Währung, Preismengeneinheit, Einheit, …, EAN/GTIN, Pro Name, EAN/GTIN PAK/KAR/PAL, Einzelgewicht with a separate unit column (AC, `Einzelgewicht-Einheit`, holding `G` or `KG`), and dimensions.
 - **Part-number styles** (the most varied of the four):
   - with dots: `1000.06.025` (3,697)
   - with dashes: `1040-01`
