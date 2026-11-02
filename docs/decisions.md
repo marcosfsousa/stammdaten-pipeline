@@ -551,6 +551,96 @@ Ruled by the author on 29.10.2026, before the code.
 - **A refused proposal, a failed LLM call, or a missing input fails the eval** (D25). B is read from `input/supplier_b/`. If it is missing, the message names the generator command (`python -m stammdaten.eval.generator_b`).
   - *Added 29.10.2026 after the PR #52 review, ruled by the author:* so does an input file the eval can't use, such as an empty ground truth, a CSV without a column it needs, or a malformed mapping or pin file. It refuses that Supplier only: the other Suppliers still run and `results.json` is still written. Before the fix it stopped the whole eval with a traceback.
 
+## 02.11.2026: Hour-20 review
+
+**D33. The hour-20 review, held early: weeks 3–4 reordered toward what the portfolio piece can claim.**
+Ruled by the author on 02.11.2026. The evidence is in the timelog's hour-20 review summary: the sizing of 01.11.2026, the assumptions a real import would test, the provenance chain behind one exported price, and the reading of Kaiser's file.
+
+- **Held at 15.5 logged hours, not at 20.** All 10 plan sessions are done, and every required item of the Definition of Done is met (`docs/results.md`). Slip is 0: 20 plan hours, 15.5 logged. The review's sittings are not timed, as the hour-10 review's were not. This review replaces the one at 20 logged hours; the next is due at 30 (D18).
+  - Alternative: wait for hour 20.
+  - Reason against: no open issue is left to reach it with, and weeks 3–4 would run unplanned.
+- **No cut, no extension.** Weeks 3–4 keep 20 plan hours (D2), and the order below fits in them. The box still ends at 40 logged hours or the calendar end date, whichever comes first (D18). The 4.5 h the MVP left unused are not added to the plan.
+
+**Order for weeks 3–4.** Plan sessions of 2 h, taken from the top. This replaces the priority order of the list under "Plan"; items keep their numbers for reference.
+
+**Reserved, whatever the order reaches:** updating the results report (item 7), 0.5 session, taken last. The order stops, and the reservation is taken, when the next item's plan hours plus 1 h no longer fit before the box ends (D18), at the 40th logged hour or the calendar end date, whichever comes first.
+
+1. **Real Ameise import (item 3).** The Wawi side first: the Lieferadresse defect (`docs/ameise-format.md`), with *Firma (Steuer)* and the default warehouse as the first candidates. Then the code side, 0.25–1 session depending on which D23 assumption fails. Time box: 2 sessions in total. If no row imports by then, the item closes, the results report keeps "documented format", and the reason is recorded here.
+2. **Third Supplier: Kaiser (first half of item 4), 3–3.5 sessions.**
+   - The reader and Exporter rules of D34, 1.
+   - The rest, 2–2.5:
+     - a fetch script for the ZIP: the ZIP's SHA-256 pins the download, the XLSX's SHA-256 pins the run (D24);
+     - the rules of D35, and about 30 ground-truth rows typed by the author under D18's hand-check, avoiding the rows D35 rejects;
+     - a mapping truth file and a `SUPPLIERS` entry;
+     - a real Mapping Proposal on 57 columns, and the eval on it.
+3. **Repeated proposals per Supplier (first half of item 5), 1.** First, one pair of calls at seeds 14 and 15 on A's headers, made through the adapter in a scratch store (both logged, D28), checks whether the seed changes anything at temperature 0. If it does, the item comes back for a ruling before any code. If it doesn't, the variation is the header order: 5 proposals per Supplier (A, B and Kaiser), each with the headers in a logged seeded shuffle, at temperature 0 and seed 14 (D14, D28 unchanged). Only the order in the prompt changes. Proposals are still returned and logged in the source's order (D29), which `confirm` checks against the read (D30). Mapping accuracy is stated as a range across orders. Confidence by agreement, the rest of item 5, follows only if hours remain.
+   - Alternative: sample above temperature 0.
+   - Reason against: it amends D14 and D28 for the eval only, and the range would describe a setting the pipeline doesn't run.
+4. **Schema drift detection (item 2), 0.5.**
+5. **Log report an owner can read (item 6), 1.5.** It includes two provenance fixes found in review:
+   - each run's accepted supplier article numbers are persisted (D24 relies on that list but never stores it);
+   - the raw price and Preiseinheit cells are recorded with the price.
+
+   The report's language is decided at the start of the item; German would amend D15.
+6. **Demo walkthrough (D3 nice-to-have), 0.5.**
+
+Total: 9–9.5 sessions (18–19 plan hours) with item 1 at its full box, the reservation included.
+
+**Deferred past the box, and named as such in the results report:**
+- **Rollback command (item 1).** It needs item 10 first (batch state in the database); about 1.5 sessions plus item 10. Until then rule 5 stays thin (D7), and neither the report nor the demo claims that a run can be undone.
+- **JUNG as a Supplier.** It needs a header-row setting on the Supplier Mapping, item 15, and rules for a gross price and for weights given only per pack.
+- **Threshold calibration (second half of item 4).** Confidence gates nothing (D12); calibrating its thresholds waits for item 5 in full.
+- **A prompt version with sample values (the alternative in D29).** New feature work under D2. A candidate only if item 3 shows that A's mapping accuracy is stable and hours remain.
+- Items 8–15 keep their places at the end of the list.
+- Reason: the items kept change what the results report and the demo can state: a real import, real mess beyond B's, a measured range, a trail an owner can follow. The deferred items matter for a client pilot but change neither.
+
+**Rulings for Kaiser:** D34 (reading and exporting real files) and D35 (Kaiser's rules).
+
+**Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`) and holds `G` or `KG`; column G is Preisgruppe.
+
+**D34. Reading and exporting real files: repeated headers and unit tables.**
+Ruled by the author on 02.11.2026, before the code. Both rules apply to every Supplier. They amend D21 and D23; the amendment markers are added to both on the issue's branch when the code lands.
+
+- **Duplicate headers.** Every occurrence of a header that appears more than once gets its column letter appended: `Palette Menge [Z]`, `Palette Menge [BE]`. A header that appears once is unchanged. A renamed header equal to another header in the row refuses the read. The read event's headers hold the renamed headers, and a `renamed` list gives each with its original header and column letter. Proposals, Supplier Mappings and the eval use the headers as read, so D29's "every header exactly once, byte for byte" applies to them.
+  - Alternative: identify columns by letter throughout.
+  - Reason against: it changes A's and B's mapping files, D25, D29 and the harness, for a case only repeated headers need.
+  - Alternative: rename only the second occurrence.
+  - Reason against: renaming every occurrence shows in the mapping that the header was repeated, and no occurrence keeps the bare name as if it were the only one.
+  - A renamed header names a position. A column inserted before it renames it, and a mapping that uses it reads empty cells until schema drift detection (item 2) exists. Kaiser is pinned, so this can't happen inside the box.
+  - Rule 1: the reader renames by a fixed, logged rule before the model sees any header. The model's answer is checked against the headers as read, so a column it makes up is still refused (D29).
+- **Unit tables in the Exporter.**
+  - Weight is converted to kg through a table, case-insensitive: `kg` × 1, `g` × 0.001, exact and never rounded (D23). An unknown spelling stays a `weight.unit` Rejection at export.
+  - The sales unit table gains `ST` → `Stk`.
+  - The record keeps the source's values (D8 amendment, D20). The new conversions get golden rows written by hand (D16 item 4).
+
+**D35. Supplier C (Kaiser): rules set before the ground truth is typed.**
+Ruled by the author on 02.11.2026, as D20 was for A. The rules were set on the reference copy `Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx` (SHA-256 in `tests/fixtures/identifier_literals.toml`): one sheet, headers on row 1, 57 columns, 5,175 rows, every EAN stored as text. The fetch script checks that the ZIP named in `docs/sources.md` holds the same bytes.
+
+- **Manufacturer: missing.** No column names a manufacturer, and the file covers several group brands. One constant would be wrong on some rows, and a brand read from the EAN prefix would be a guess. The field is missing (hard rule 3), and `Hersteller` stays empty in the CSV (not import-critical, D22).
+  - Alternative: a lookup by GS1 company prefix, each prefix confirmed once from a second source (coded from a lookup).
+  - Reason against, for now: it is a new mapping shape. Candidate after the box.
+- **Manufacturer part number: missing.** For A the article number is the HAN because WAGO is both Supplier and Manufacturer (D20). With the manufacturer unknown per row, that reasoning doesn't hold for Kaiser.
+  - Alternative: `same_as` the supplier article number.
+  - Reason against: it would state a manufacturer's number for a manufacturer the record doesn't know.
+- **Price.** `Preis` per `Preismengeneinheit` (text, `100` on 4,642 rows, `1` on 533) fills `net_purchase_price` and is written to `Netto-EK`, the gap D20 names for A. The file doesn't say whether it is a list price. `MTZ-Zuschlag` holds a code (`01`, `02` or empty), not an amount, and nothing is added to the price. The results report and the demo call it the price from the price list, with no metal surcharge added, and never what the buyer pays. A keeps "list price", which its header states.
+- **`auf Anfrage`.** The 2 rows stay Rejections as `price.unreadable` (D22), and the results report names them.
+  - Alternative: a per-mapping list of no-price markers, read as missing.
+  - Reason against: 2 rows.
+- **Duplicate article numbers.** 12 article numbers each appear twice, on adjacent rows, 24 rows in all (e.g. `1068-26` on rows 598 and 599). Within a pair every value is equal. Up to 8 columns store the same number once as text and once as a number: `Preisgruppe` and quantity columns. D22 applies: all 24 rows are rejected (`identifier.duplicate`). The ground truth avoids them, and the results report names them.
+  - Alternative: keep one row of each pair, since the values are equal.
+  - Reason against: it changes D22 on the critical path for 12 articles, and "equal" would need a rule across cell types that the code doesn't have.
+- **Units.** `Einheit` is `ST` on 5,173 rows (exported as `Stk`, D34) and `KAR` on the 2 `auf Anfrage` rows, which are rejected for the price. The weight's unit is column AC, `G` (5,087) or `KG` (52), converted by D34's table. Every row with a weight has a unit (5,139); the 36 rows without a unit have no weight.
+- **Weight.** `Einzelgewicht` as read, rounded half up to 3 decimal places in the source's unit and written with exactly 3, as for A (D20): `3.46` → `3.460`. Unit from column AC, verbatim (`G`, `KG`). The 2 weights with a decimal comma read as missing; both are on the `auf Anfrage` rows.
+- **Expected under these rules:** 5,175 rows read, 26 Rejections (24 `identifier.duplicate`, 2 `price.unreadable`), 5,149 rows accepted, none held. Forecast on 02.11.2026 on the reference copy, in a scratch store, with the pipeline's reader (D34's rename patched in), `process_rows` and Exporter, under a mapping built from these rules.
+  - **Covered:** every check `process_rows` applies (D22).
+    - The supplier article number is text, not blank and not repeated. Numbers with a space (50 accepted, e.g. `B 107.00.03`) or a slash (97, e.g. `801/2G`) pass, verbatim (D11).
+    - The GTIN check digit passes on every row.
+    - The name is filled on every row.
+    - The price is read with `Preismengeneinheit` from text (`"100"`, `"1"`), so no `price.per_*` Rejection. There is no `price.inexact`: every price divides by 100 or 1, with at most 4 decimals after division.
+    - The weight.
+  - **Covered at export:** of the Exporter's checks, only `weight.unit` rejects anything today, on the 5,113 accepted rows with a weight in `G` or `KG`. The currency (EUR on every row), negative-value, name and GTIN checks reject none. Export validation finds no problem in the 36 rows written.
+  - **Not covered:** D34's weight table, which doesn't exist yet. With it the expectation is 0 Rejections at export and 36 `export_warning` events for the rows without a weight, and that is not yet measured. Also not covered: what Ameise does with the file.
+
 ## Open: next session
 
 Next work: see open GitHub issues.
