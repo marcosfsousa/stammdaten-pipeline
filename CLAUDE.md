@@ -6,7 +6,7 @@ Updated at the end of each session (spec, "Working method").
 
 ## Start of every session
 
-1. Read `docs/decisions.md` for D1–D32 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
+1. Read `docs/decisions.md` for D1–D35 and the rules. Open GitHub issues say what comes next; `docs/timelog.md` (local only) says how many hours are logged.
 2. Read `CONTEXT.md` and use its terms: Supplier, Manufacturer, Article Record, Supplier Mapping, Mapping Proposal, Confidence, Mapping Confirmation, Value Review, Rejection, Batch.
 3. The spec is `docs/spec.md`. If implementation shows it is wrong, amend the spec first, in its own commit.
 
@@ -74,7 +74,19 @@ Plan session 9 (29.10.2026; hours and any slip in the timelog). #18 is done (PR 
 
 Plan session 10 (29.10.2026; hours in the timelog). #19 is the results report, `docs/results.md`. It covers what was built, A's and B's eval numbers against the baseline, the limits (only B's planted mess is measured, with dates, formulas, a header block and gram weights unplanted, D27; price measured on B only, D16), and the Definition of Done item by item. Every DoD requirement is met. The audit log is met in its thin D7 version, with no report an owner can read (weeks 3–4 item 6). Neither nice-to-have is done (real Wawi import, demo walkthrough).
 
-**Next:** all 10 plan sessions are done. The weeks 3–4 list stays unfiled until the hour-20 review (D18); whether to hold that review before 20 logged hours is the author's call.
+The hour-20 review is done (01.–02.11.2026, held early at 15.5 h, sittings not timed; summary in the timelog). D33: no cut, no extension. Weeks 3–4 keep 20 plan hours (D2), and the box still ends at 40 logged hours or the calendar end date (D18). The order for weeks 3–4, which replaces the priority order of the "Plan" list:
+1. The real Ameise import, with a 2-session box.
+2. Kaiser as a third Supplier.
+3. Repeated proposals by header order after a seed check, 5 per Supplier.
+4. Schema drift detection.
+5. The owner log report, with two provenance fixes.
+6. A demo walkthrough.
+- An update of the results report is reserved and taken last.
+- Deferred past the box: rollback, JUNG, threshold calibration, and a prompt version with sample values.
+- **D34** applies to every Supplier: a repeated header gets its column letter appended (`Palette Menge [Z]`), and the Exporter converts `g`/`kg` weights to kg and `ST` to `Stk`.
+- **D35** holds Kaiser's rules. Manufacturer and manufacturer part number are missing; the 24 rows with a duplicated article number and the 2 `auf Anfrage` rows are Rejections. The forecast on the reference copy is 5,149 of 5,175 rows accepted.
+
+**Next:** the weeks 3–4 issues, filed in D33's order with blocking edges; work those whose blockers are all closed. The next review is at 30 logged hours, or earlier once slip reaches 2 h (D18).
 
 **For reference:**
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.
