@@ -556,7 +556,7 @@ Ruled by the author on 29.10.2026, before the code.
 **D33. The hour-20 review, held early: weeks 3–4 reordered toward what the portfolio piece can claim.**
 Ruled by the author on 02.11.2026. The evidence is in the timelog's hour-20 review summary: the sizing of 01.11.2026, the assumptions a real import would test, the provenance chain behind one exported price, and the reading of Kaiser's file.
 
-- **Held at 15.5 logged hours, not at 20.** All 10 plan sessions are done, and every required item of the Definition of Done is met (`docs/results.md`). Slip is 0: 20 plan hours, 15.5 logged. The review's sittings are not timed, as the hour-10 review's were not. This review replaces the one at 20 logged hours; the next is due at 30 (D18).
+- **Held at 15.5 logged hours, not at 20.** All 10 plan sessions are done, and every required item of the Definition of Done is met (`docs/results.md`). By D18's formula, slip is −4.5 h. For weeks 3–4 it is counted from 0: logged hours since 02.11.2026 minus the plan hours of the D33 issues finished, at 2 h per session of each issue's figure. The early review still fires at 2 h (D18). The review's sittings are not timed, as the hour-10 review's were not. This review replaces the one at 20 logged hours; the next is due at 30 (D18).
   - Alternative: wait for hour 20.
   - Reason against: no open issue is left to reach it with, and weeks 3–4 would run unplanned.
 - **No cut, no extension.** Weeks 3–4 keep 20 plan hours (D2), and the order below fits in them. The box still ends at 40 logged hours or the calendar end date, whichever comes first (D18). The 4.5 h the MVP left unused are not added to the plan.
