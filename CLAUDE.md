@@ -86,7 +86,7 @@ The hour-20 review is done (01.–02.11.2026, held early at 15.5 h, sittings not
 - **D34** applies to every Supplier: a repeated header gets its column letter appended (`Palette Menge [Z]`), and the Exporter converts `g`/`kg` weights to kg and `ST` to `Stk`.
 - **D35** holds Kaiser's rules. Manufacturer and manufacturer part number are missing; the 24 rows with a duplicated article number and the 2 `auf Anfrage` rows are Rejections. The forecast on the reference copy is 5,149 of 5,175 rows accepted.
 
-**Next:** the weeks 3–4 issues #56–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #56 (`human`, the Wawi side of the import) runs alongside.
+**Next:** the weeks 3–4 issues #56–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #56 (`human`, the Wawi side of the import) runs alongside. #69 is taken only once the reservation applies (D33), never as the lowest unblocked issue.
 - Import: #56 Wawi side, then #57 code side; 2-session box across both.
 - Kaiser: #58 reader rename (D34), #59 Exporter unit tables (D34), #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
