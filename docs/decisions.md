@@ -61,6 +61,7 @@ Reason: B is the "unknown supplier" case that gives the LLM step meaning.
 - Caveat for the write-up: the eval measures only the mess that was planted.
 - Manufacturer files are fetched by a script and stay out of the repo.
 - *Amended 08.10.2026:* this holds for files, with no exception. No full manufacturer file, and no excerpt of one, is ever committed. Individual values are committed under D16: the WAGO fixture's identifiers, A's ground-truth fields taken from V0926, and the Kaiser and JUNG test literals.
+  - *Amended 02.11.2026 (D35), ruled by the author:* Kaiser's ground-truth fields, taken from its price list, are committed on A's terms (D16): identifiers, manufacturer, unit and weight; no price and no name.
 
 **D10. Human-in-the-loop sits at the Mapping Confirmation, once per Supplier.**
 - Invalid leads to Rejection; uncertain leads to Value Review.
@@ -158,6 +159,7 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
 - **Ground truth for A:** identifiers, manufacturer, unit and weight. No price, no name.
   - The values are checked by hand against the full V0926 file and are never produced by the reader under test. The hand-check is defined in D18.
   - Price accuracy is measured on B only, and the results report says so.
+- **Ground truth for Kaiser** (*added 02.11.2026, D35, ruled by the author*): the same fields as A's, on the same terms: identifiers, manufacturer, unit and weight; no price and no name. The values are typed by hand under D18's hand-check and never produced by the reader under test. Price accuracy stays measured on B only.
 - **Test literals:** 6–8 Kaiser and JUNG identifiers, each carrying its source file name and version.
 - Alternative: a ~30-row excerpt of the WAGO file.
   - Reason: the history survives a switch to public, so an excerpt would be published then. Prices are the commercially sensitive part of a price list and the part that drifts.
@@ -631,6 +633,7 @@ Ruled by the author on 02.11.2026, as D20 was for A. The rules were set on the r
   - Reason against: it changes D22 on the critical path for 12 articles, and "equal" would need a rule across cell types that the code doesn't have.
 - **Units.** `Einheit` is `ST` on 5,173 rows (exported as `Stk`, D34) and `KAR` on the 2 `auf Anfrage` rows, which are rejected for the price. The weight's unit is column AC, `G` (5,087) or `KG` (52), converted by D34's table. Every row with a weight has a unit (5,139); the 36 rows without a unit have no weight.
 - **Weight.** `Einzelgewicht` as read, rounded half up to 3 decimal places in the source's unit and written with exactly 3, as for A (D20): `3.46` → `3.460`. Unit from column AC, verbatim (`G`, `KG`). The 2 weights with a decimal comma read as missing; both are on the `auf Anfrage` rows.
+- **Committed ground truth.** Kaiser's ground truth holds the fields D16 allows for A: supplier article number, manufacturer part number, GTIN, manufacturer, unit, weight and weight unit. Manufacturer and manufacturer part number are empty columns (above). There is no price and no name (D16 and D9 amended). Price accuracy stays measured on B only. Kaiser's price rule is checked by the forecast's counts and the run's Rejections, not by field accuracy.
 - **Expected under these rules:** 5,175 rows read, 26 Rejections (24 `identifier.duplicate`, 2 `price.unreadable`), 5,149 rows accepted, none held. Forecast on 02.11.2026 on the reference copy, in a scratch store, with the pipeline's reader (D34's rename patched in), `process_rows` and Exporter, under a mapping built from these rules.
   - **Covered:** every check `process_rows` applies (D22).
     - The supplier article number is text, not blank and not repeated. Numbers with a space (50 accepted, e.g. `B 107.00.03`) or a slash (97, e.g. `801/2G`) pass, verbatim (D11).
