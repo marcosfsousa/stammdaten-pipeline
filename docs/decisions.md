@@ -238,6 +238,7 @@ Alternative: go past the hard stop to find the address error.
 Reason: D4 sets the hard stop, and the fallback is what D4 prescribes. A real import stays item 3 on the weeks 3–4 list.
 - Finding for hard rule 3: Ameise converts an empty `Artikelgewicht` to 0, with a warning only. A missing weight can't reach Wawi as an empty cell. How the Exporter handles it is decided in session 5.
 - Finding for the Exporter: Ameise's default encoding is `windows-1252`. The import template has to be switched to UTF-8, or the Exporter writes windows-1252.
+- *Amended 10.11.2026 (#56): the real import was done.* The address error came back with the pipeline's CSV, on all 10 rows of the first import. Its cause was the test company's country, stored by name as `Germany`, while Wawi's country table holds `DE` as `Deutschland`. Changing the warehouse's country name, also `Germany`, did not remove it alone; changing the company's did. With a default category set in the template, which Wawi requires, the first 10 rows imported and then the full file of Supplier A: 30,890 imported, 10 updated, every field equal to the CSV except 21 names cut to 255 characters. What was changed in Wawi, and the import's details, are in `docs/ameise-format.md` (*Wawi setup for the import*, source [Import]). What it confirmed and broke of D23 is under D23.
 
 ## 21.10.2026: Plan session 3
 
@@ -323,6 +324,17 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
 - **The `export` stage event** records the file, its SHA-256, the rows written and rejected, the rows written with an empty weight or price, and the units written as they stand.
 - **Export validation** reads the written file back with its own checks, not the Exporter's formatting code (global rule 1): encoding and no BOM, the header, CRLF, the field count of each row, a non-empty `Artikelnummer (Lieferant)` and `Artikelname`, numbers as digits with an optional decimal comma, GTIN digits, length and check digit, no supplier article number twice.
 - **Golden file:** `tests/fixtures/ameise_golden.csv`, written by hand by the agent from this decision and `docs/ameise-format.md`, with the author's go-ahead (26.10.2026). It is never regenerated from Exporter output (D16).
+- *Amended 10.11.2026 (#56): what the real import of Supplier A's CSV showed* (D19 amendment; details in `docs/ameise-format.md`, source [Import]). For the code side, #57.
+  - **Confirmed:**
+    - UTF-8 without a BOM is read correctly; umlauts, `²`, `®` and non-breaking spaces are stored as written.
+    - No `Artikelnummer` column, with the template matching on `Artikelnummer (Lieferant)`: new articles got Wawi's next number, and a second import of 10 rows updated them instead of creating new ones.
+    - An empty weight is stored as 0, with a warning (676 rows, exactly the rows the Exporter logged as `weight.empty_becomes_zero`).
+    - `Artikelnummer (Lieferant)`, `HAN`, `GTIN`, `Hersteller`, `Netto-EK` (on the supplier link) and `Verkaufseinheit` are stored as written; a written weight is stored as its number.
+    - The supplier link's currency is `EUR` with a supplier in EUR. Copying from the supplier is the likely reading, not tested with another currency.
+  - **Broken:** the units rule's premise that `Stk` is "Wawi's default unit". The test Wawi had no unit; the first imported row created `Stk`. The rule still holds for its own reason, one unit and not two, since every article is linked to the one `Stk`.
+  - **Not tested, because A has no such value:** an empty price, a GTIN with a leading zero, a unit other than `Stk`, another currency.
+  - **New, open for #57:** Wawi cuts an `Artikelname` longer than 255 characters to its first 255, with a warning only, and imports the row (21 of A's rows; a space at the end of the cut is dropped too). The stored name then differs from the Article Record, as an empty weight does. How the Exporter treats it is not decided here.
+  - **New, outside the CSV:** an import needs a category (none is refused) and takes the VAT rate from the template's defaults; both are template settings, not Exporter columns.
 
 **D24. The end-to-end run (#11): what one run exports, and where its pin lives.**
 Ruled by the author on 26.10.2026, before the run was built.
