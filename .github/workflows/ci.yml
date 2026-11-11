@@ -14,5 +14,7 @@ jobs:
         run: python scripts/check_data_files.py
       - name: Install
         run: pip install -e ".[dev]"
+      - name: Redefined names (D16, Ruff F811)
+        run: ruff check src tests scripts
       - name: Test
         run: pytest

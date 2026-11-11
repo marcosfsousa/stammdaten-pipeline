@@ -119,7 +119,7 @@ def test_fill_is_never_a_column():
         build_mapping(SUPPLIER, HEADERS, PROPOSED, {"weight_unit": Column("Warengruppe")})
 
 
-def test_fills_as_same_as_and_missing():
+def test_build_mapping_keeps_same_as_and_missing():
     answers = PROPOSED | {"Herst.-Nr.": NONE, "Gewicht kg": NONE}
     fills = {"manufacturer_part_number": SameAs("supplier_article_number"),
              "weight": Missing(), "weight_unit": Missing()}

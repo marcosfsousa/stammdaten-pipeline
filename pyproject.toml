@@ -10,10 +10,16 @@ requires-python = ">=3.12"
 dependencies = ["openpyxl>=3.1,<4", "jsonschema>=4.23,<5"]
 
 [project.optional-dependencies]
-dev = ["pytest", "hypothesis"]
+dev = ["pytest", "hypothesis", "ruff==0.12.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/stammdaten"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-rs"
+xfail_strict = true
+
+[tool.ruff.lint]
+# D16 amendment of 11.11.2026 (#70): redefined names fail CI, with no ignore.
+select = ["F811"]

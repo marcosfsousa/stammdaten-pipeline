@@ -31,12 +31,6 @@ class Ticker:
         return f"batch-{self.batches}"
 
 
-@pytest.fixture
-def store():
-    ticker = Ticker()
-    return Store(sqlite3.connect(":memory:"), clock=ticker.now, new_batch_id=ticker.batch_id)
-
-
 def rows(store, sql, *params):
     return store.conn.execute(sql, params).fetchall()
 
