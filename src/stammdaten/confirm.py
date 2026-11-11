@@ -95,11 +95,14 @@ def confirm(store: Store, supplier: str, by: str, logged: LoggedProposals, answe
         if field in fills:
             store.log_stage("mapping_field_set", {"supplier": supplier, "field": field,
                                                   "entry": entry_to_dict(fills[field])})
-    confirmed = store.confirm_mapping(supplier, store.save_mapping(mapping), by=by)
-    store.log_stage("mapping_confirmation", {
-        "supplier": supplier, "version": confirmed.version, "confirmed_by": confirmed.confirmed_by,
-        "confirmed_at": confirmed.confirmed_at, "proposal_batch": logged.batch_id,
-    })
+    # The mapping, its confirmation and their event are stored together, or not at all;
+    # the events above stay in a failed batch (D30 amendment of 11.11.2026).
+    with store.atomic():
+        confirmed = store.confirm_mapping(supplier, store.save_mapping(mapping), by=by)
+        store.log_stage("mapping_confirmation", {
+            "supplier": supplier, "version": confirmed.version, "confirmed_by": confirmed.confirmed_by,
+            "confirmed_at": confirmed.confirmed_at, "proposal_batch": logged.batch_id,
+        })
     return confirmed
 
 

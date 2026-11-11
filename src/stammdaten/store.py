@@ -120,7 +120,7 @@ class Store:
 
         ts = self._clock()
         current = self._current_states(supplier, key)
-        with self._atomic():
+        with self.atomic():
             for field in FIELDS:
                 new = _state(getattr(record, field))
                 old = current.get(field)
@@ -152,7 +152,7 @@ class Store:
             raise RuntimeError("stage event outside an open batch")
         if not isinstance(stage, str) or not stage.strip():
             raise ValueError("a stage event needs a stage name")
-        with self._atomic():
+        with self.atomic():
             provenance.write_stage_event(self.conn, StageEvent(
                 batch_id=self._batch_id, ts=self._clock(), stage=stage, payload=payload,
             ))
@@ -163,7 +163,7 @@ class Store:
             raise TypeError(f"expected SupplierMapping, not {type(proposal).__name__}")
         if proposal.version is not None or proposal.state is not MappingState.PROPOSED:
             raise ValueError("only a new, unconfirmed proposal can be saved; a stored version is never edited")
-        with self._atomic():
+        with self.atomic():
             (latest,) = self.conn.execute(
                 "SELECT MAX(version) FROM supplier_mappings WHERE supplier = ?", (proposal.supplier,)
             ).fetchone()
@@ -180,7 +180,7 @@ class Store:
     def confirm_mapping(self, supplier: str, version: int, by: str, at: str | None = None) -> SupplierMapping:
         """The Mapping Confirmation: a named human approves the latest version, once.
         `at` is when they confirmed it, if not now (a reviewed mapping file)."""
-        with self._atomic():
+        with self.atomic():
             versions = self.mappings(supplier)
             current = next((m for m in versions if m.version == version), None)
             if current is None:
@@ -230,7 +230,7 @@ class Store:
         if review.decided_at is not None or review.batch_id is not None:
             raise ValueError("when and in which batch a decision was stored is set by the store")
         saved = replace(review, decided_at=self._clock(), batch_id=self._batch_id)
-        with self._atomic():
+        with self.atomic():
             key = (saved.supplier, saved.supplier_article_number, saved.column, saved.raw)
             if self.value_review(*key) is not None:
                 raise ValueError(f"{saved.supplier} {saved.supplier_article_number} {saved.column} "
@@ -287,12 +287,14 @@ class Store:
         ]
 
     @contextmanager
-    def _atomic(self):
+    def atomic(self):
         """Field writes and their provenance commit or roll back together, whatever
         transaction mode the caller's connection uses. `with conn:` alone is not
         enough: under isolation_level=None or autocommit=True each statement
         commits on its own. A savepoint opens a transaction in every mode, and
-        releasing the outermost one commits it."""
+        releasing the outermost one commits it. Savepoints nest, so a step of
+        several writes (a Value Review's decisions, a confirmed mapping) wraps
+        them in one, and a failure partway writes none of them (rule 5, #71)."""
         self.conn.execute("SAVEPOINT upsert")
         try:
             yield

@@ -477,6 +477,56 @@ def test_the_stored_decisions_are_the_scripted_human_s(tmp_path, b_dir):
     assert len(events) == 5 and {e["decided_by"] for e in events} == {"eval:tester"}
 
 
+
+# --- a step that fails closes its batch as failed, and the next Supplier runs (rule 5, #71)
+
+def batch_statuses(tmp_path):
+    store = Store.open(tmp_path / "eval" / "stammdaten.sqlite")
+    return store, [status for (status,) in store.conn.execute("SELECT status FROM batches ORDER BY rowid")]
+
+
+def test_a_failing_confirmation_refuses_its_supplier_and_stores_no_mapping(tmp_path, b_dir, monkeypatch):
+    # The last write fails, after the mapping is stored and confirmed (D30 amendment of 11.11.2026).
+    log_stage = Store.log_stage
+
+    def failing(self, stage, payload):
+        if stage == "mapping_confirmation" and payload["supplier"] == "B":
+            raise ValueError("injected failure")
+        return log_stage(self, stage, payload)
+    monkeypatch.setattr(Store, "log_stage", failing)
+    report = evaluate(tmp_path, [b_supplier(b_dir), supplier(tmp_path)], propose=RECORDED)
+    b, wago = report["suppliers"]
+    assert b["status"] == "refused (ValueError): injected failure" and not b["passed"]
+    assert (wago["status"], wago["passed"]) == ("ran", True)
+    store, statuses = batch_statuses(tmp_path)
+    # B: proposal, failed confirmation; WAGO: proposal, confirmation, run
+    assert statuses == ["finished", "failed", "finished", "finished", "finished"]
+    assert store.mappings("B") == []
+    # D30: what the human made of each proposal stays logged, in the failed batch
+    [failed] = [b for (b,) in store.conn.execute("SELECT batch_id FROM batches WHERE status = 'failed'")]
+    reviews = [e for e in store.stage_events() if e.stage == "mapping_review" and e.payload["supplier"] == "B"]
+    assert len(reviews) == 12 and {e.batch_id for e in reviews} == {failed}
+
+
+def test_a_failing_decision_refuses_its_supplier_and_stores_no_decision(tmp_path, b_dir, monkeypatch):
+    save, calls = Store.save_value_review, []
+
+    def failing(self, review):  # the second save fails, so the first one has already been written
+        calls.append(review)
+        if len(calls) == 2:
+            raise ValueError("injected failure")
+        return save(self, review)
+    monkeypatch.setattr(Store, "save_value_review", failing)
+    report = evaluate(tmp_path, [b_supplier(b_dir), supplier(tmp_path)])
+    b, wago = report["suppliers"]
+    assert b["status"] == "refused (ValueError): injected failure" and not b["passed"]
+    assert (wago["status"], wago["passed"]) == ("ran", True)
+    store, statuses = batch_statuses(tmp_path)
+    assert statuses == ["finished", "failed", "finished"]  # B's run, B's decisions, WAGO's run
+    assert store.conn.execute("SELECT COUNT(*) FROM value_reviews").fetchone() == (0,)
+    assert [e for e in store.stage_events() if e.stage == "value_review"] == []
+
+
 # --- one Supplier's bad input fails that Supplier, not the eval (PR #52 review) --
 
 def empty_truth(b_dir):

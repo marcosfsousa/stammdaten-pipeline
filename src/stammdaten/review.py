@@ -57,7 +57,8 @@ def record(store: Store, reviews: list[ValueReview]) -> list[ValueReview]:
             raise ReviewRefused(f"{key[1]} {key[2]} is decided twice")
         if store.value_review(*key) is not None:
             raise ReviewRefused(f"{key[1]} {key[2]} is already decided")
-    return [store.save_value_review(r) for r in reviews]
+    with store.atomic():
+        return [store.save_value_review(r) for r in reviews]
 
 
 def require_named(by) -> None:
