@@ -45,7 +45,7 @@ def read_xlsx(path: Path, store: Store) -> list[RawRow]:
         # write too small; without this, rows past it vanish without an error.
         ws.reset_dimensions()
         rows = ws.iter_rows()
-        headers = _headers(next(rows, ()))
+        headers, renamed = _headers(next(rows, ()), f"{path.name} {ws.title}")
         raw = []
         for row_number, row in enumerate(rows, start=2):
             cells = {}
@@ -72,16 +72,34 @@ def read_xlsx(path: Path, store: Store) -> list[RawRow]:
         "sha256": sha256,
         "sheet": sheet,
         "headers": [h for h in headers if h is not None],
+        "renamed": renamed,
         "rows": len(raw),
     })
     return raw
 
 
-def _headers(row) -> list[str | None]:
+def _headers(row, where: str) -> tuple[list[str | None], list[dict]]:
+    """Row 1's headers. A header that appears more than once gets its column
+    letter on every occurrence (D34): `Palette Menge [Z]`, `Palette Menge [BE]`.
+    Returns the headers by column (None for no header) and the renames."""
     headers = [None if c.value is None or c.value == "" else str(c.value) for c in row]
     named = [h for h in headers if h is not None]
     if not named:
-        raise ValueError("no header row")
-    if len(named) != len(set(named)):
-        raise ValueError(f"duplicate headers: {sorted({h for h in named if named.count(h) > 1})}")
-    return headers
+        raise ValueError(f"{where}: no header row")
+    repeated = {h for h in named if named.count(h) > 1}
+    for blank in sorted(h for h in repeated if not h.strip()):
+        # Renamed, a blank header would look named ("  [B]") to the mapping's
+        # check, so a column with no visible name could be mapped (PR #76 review).
+        columns = ", ".join(get_column_letter(i + 1) for i, h in enumerate(headers) if h == blank)
+        raise ValueError(f"{where}: repeated blank header {blank!r} at columns {columns}")
+    renamed = []
+    for index, header in enumerate(headers):
+        if header in repeated:
+            column = get_column_letter(index + 1)
+            headers[index] = f"{header} [{column}]"
+            renamed.append({"header": headers[index], "original": header, "column": column})
+    as_read = [h for h in headers if h is not None]
+    if len(as_read) != len(set(as_read)):
+        clashes = sorted({h for h in as_read if as_read.count(h) > 1})
+        raise ValueError(f"{where}: a renamed header equals another header: {clashes}")
+    return headers, renamed

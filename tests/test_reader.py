@@ -157,6 +157,7 @@ def test_a_read_logs_one_stage_event_with_hash_and_row_count(store):
         "sha256": hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
         "sheet": SHEET,
         "headers": HEADERS,
+        "renamed": [],
         "rows": 31,
     }
 
@@ -220,10 +221,88 @@ def test_row_numbers_survive_an_empty_row(tmp_path, store):
         (2, 2), (4, 4)]
 
 
-def test_duplicate_headers_are_refused(tmp_path, store):
-    path = workbook(tmp_path, [["Artikelnummer", "Artikelnummer"], ["A-1", "A-2"]])
-    with pytest.raises(ValueError, match="duplicate"):
+# --- repeated headers (D34): every occurrence gets its column letter
+
+
+def test_every_occurrence_of_a_repeated_header_gets_its_column_letter(tmp_path, store):
+    path = workbook(tmp_path, [["Artikelnummer", "Menge", "Menge"], ["A-1", "10", "20"]])
+    (row,) = read_xlsx(path, store)
+
+    assert list(row.cells) == ["Artikelnummer", "Menge [B]", "Menge [C]"]
+    assert (row.cells["Menge [B]"].value, row.cells["Menge [B]"].source.column) == ("10", "B")
+    assert (row.cells["Menge [C]"].value, row.cells["Menge [C]"].source.column) == ("20", "C")
+    assert row.cells["Artikelnummer"].source.column == "A"
+
+
+def test_a_header_three_times_is_renamed_three_times(tmp_path, store):
+    path = workbook(tmp_path, [["Menge", "Artikelnummer", "Menge", "Menge"], ["1", "A-1", "2", "3"]])
+    (row,) = read_xlsx(path, store)
+
+    assert {h: c.value for h, c in row.cells.items()} == {
+        "Menge [A]": "1", "Artikelnummer": "A-1", "Menge [C]": "2", "Menge [D]": "3"}
+
+
+def test_a_repeat_past_column_z_gets_a_two_letter_column(tmp_path, store):
+    # Kaiser's repeat is at Z and BE; here at Z and AB, with fillers between.
+    headers = [f"H{i}" for i in range(1, 26)] + ["Palette Menge", "Artikelnummer", "Palette Menge"]
+    values = [None] * 25 + ["5", "A-1", "6"]
+    (row,) = read_xlsx(workbook(tmp_path, [headers, values]), store)
+
+    assert {h: c.value for h, c in row.cells.items()} == {
+        "Palette Menge [Z]": "5", "Artikelnummer": "A-1", "Palette Menge [AB]": "6"}
+
+
+def test_a_renamed_header_equal_to_another_header_refuses_the_read(tmp_path, store):
+    path = workbook(tmp_path, [["Menge", "Menge", "Menge [B]"], ["1", "2", "3"]])
+    with pytest.raises(ValueError, match=r"Menge \[B\]"):
         read_xlsx(path, store)
+    assert store.stage_events() == []
+
+
+def test_the_read_event_holds_the_renamed_headers_and_lists_each_rename(tmp_path, store):
+    path = workbook(tmp_path, [["Menge", "Artikelnummer", "Menge"], ["1", "A-1", "2"]])
+    read_xlsx(path, store)
+
+    [event] = [e.payload for e in store.stage_events() if e.stage == "read"]
+    assert event["headers"] == ["Menge [A]", "Artikelnummer", "Menge [C]"]
+    assert event["renamed"] == [
+        {"header": "Menge [A]", "original": "Menge", "column": "A"},
+        {"header": "Menge [C]", "original": "Menge", "column": "C"},
+    ]
+
+
+def test_a_repeated_blank_header_refuses_the_read(tmp_path, store):
+    # Renamed, "  [B]" would pass the mapping's "named" check (it strips to
+    # "[B]"), so a column with no visible name could be mapped (PR #76 review).
+    path = workbook(tmp_path, [["Artikelnummer", " ", " "], ["A-1", "x", "y"]])
+    with pytest.raises(ValueError, match=r"edge\.xlsx Sheet: repeated blank header ' ' at columns B, C"):
+        read_xlsx(path, store)
+    assert store.stage_events() == []
+
+
+def test_a_single_blank_header_is_kept_verbatim_for_the_mapping_to_refuse(tmp_path, store):
+    (row,) = read_xlsx(workbook(tmp_path, [["Artikelnummer", " "], ["A-1", "x"]]), store)
+    assert list(row.cells) == ["Artikelnummer", " "]
+    [event] = [e.payload for e in store.stage_events() if e.stage == "read"]
+    assert event["renamed"] == []
+
+
+def test_a_header_that_differs_only_in_spacing_is_not_a_repeat(tmp_path, store):
+    # Headers compare byte for byte, as D29 matches them.
+    path = workbook(tmp_path, [["Menge", "Menge "], ["1", "2"]])
+    (row,) = read_xlsx(path, store)
+    assert list(row.cells) == ["Menge", "Menge "]
+
+
+# --- no header row
+
+
+@pytest.mark.parametrize("rows", [[], [[None, None], ["A-1", "x"]]], ids=["empty sheet", "blank row 1"])
+def test_a_sheet_with_no_header_row_is_refused(tmp_path, store, rows):
+    path = workbook(tmp_path, rows)
+    with pytest.raises(ValueError, match=r"edge\.xlsx Sheet: no header row"):
+        read_xlsx(path, store)
+    assert store.stage_events() == []
 
 
 def test_a_value_under_no_header_is_refused(tmp_path, store):
@@ -241,7 +320,7 @@ def test_a_converted_cell_type_is_refused_not_passed_on(tmp_path, store):
 
 
 def test_a_refused_read_logs_nothing(tmp_path, store):
-    path = workbook(tmp_path, [["Artikelnummer", "Artikelnummer"], ["A-1", "A-2"]])
+    path = workbook(tmp_path, [["Artikelnummer"], ["A-1", "stray"]])
     with pytest.raises(ValueError):
         read_xlsx(path, store)
     assert store.stage_events() == []
