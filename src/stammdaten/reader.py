@@ -87,14 +87,19 @@ def _headers(row, where: str) -> tuple[list[str | None], list[dict]]:
     if not named:
         raise ValueError(f"{where}: no header row")
     repeated = {h for h in named if named.count(h) > 1}
+    for blank in sorted(h for h in repeated if not h.strip()):
+        # Renamed, a blank header would look named ("  [B]") to the mapping's
+        # check, so a column with no visible name could be mapped (PR #76 review).
+        columns = ", ".join(get_column_letter(i + 1) for i, h in enumerate(headers) if h == blank)
+        raise ValueError(f"{where}: repeated blank header {blank!r} at columns {columns}")
     renamed = []
     for index, header in enumerate(headers):
         if header in repeated:
             column = get_column_letter(index + 1)
             headers[index] = f"{header} [{column}]"
             renamed.append({"header": headers[index], "original": header, "column": column})
-    named = [h for h in headers if h is not None]
-    if len(named) != len(set(named)):
-        clashes = sorted({h for h in named if named.count(h) > 1})
+    as_read = [h for h in headers if h is not None]
+    if len(as_read) != len(set(as_read)):
+        clashes = sorted({h for h in as_read if as_read.count(h) > 1})
         raise ValueError(f"{where}: a renamed header equals another header: {clashes}")
     return headers, renamed

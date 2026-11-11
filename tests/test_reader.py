@@ -271,6 +271,22 @@ def test_the_read_event_holds_the_renamed_headers_and_lists_each_rename(tmp_path
     ]
 
 
+def test_a_repeated_blank_header_refuses_the_read(tmp_path, store):
+    # Renamed, "  [B]" would pass the mapping's "named" check (it strips to
+    # "[B]"), so a column with no visible name could be mapped (PR #76 review).
+    path = workbook(tmp_path, [["Artikelnummer", " ", " "], ["A-1", "x", "y"]])
+    with pytest.raises(ValueError, match=r"edge\.xlsx Sheet: repeated blank header ' ' at columns B, C"):
+        read_xlsx(path, store)
+    assert store.stage_events() == []
+
+
+def test_a_single_blank_header_is_kept_verbatim_for_the_mapping_to_refuse(tmp_path, store):
+    (row,) = read_xlsx(workbook(tmp_path, [["Artikelnummer", " "], ["A-1", "x"]]), store)
+    assert list(row.cells) == ["Artikelnummer", " "]
+    [event] = [e.payload for e in store.stage_events() if e.stage == "read"]
+    assert event["renamed"] == []
+
+
 def test_a_header_that_differs_only_in_spacing_is_not_a_repeat(tmp_path, store):
     # Headers compare byte for byte, as D29 matches them.
     path = workbook(tmp_path, [["Menge", "Menge "], ["1", "2"]])
