@@ -15,8 +15,6 @@ from stammdaten import llm
 from stammdaten.llm import (LLM, GroqLLM, HttpResponse, LLMEmpty, LLMError, LLMHTTPError,
                             LLMSchemaViolation, build_request)
 
-from test_store import store  # noqa: F401  (fixture)
-
 KEY = "test-key-not-a-real-one"
 MESSAGES = [
     {"role": "system", "content": "Map each column header to one field."},
