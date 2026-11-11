@@ -448,3 +448,19 @@ def test_identifier_exact_match_on_v0926_is_100_percent(store, tmp_path):
     assert result.total == 31
     assert result.misses == []
     assert result.rate == 1.0
+
+
+@needs_v0926
+def test_export_warnings_on_v0926_match_what_the_real_import_reported(store, tmp_path):
+    """Anchored on Ameise's own warnings log from the import of 10.11.2026
+    (docs/ameise-format.md, [Import]): 21 names cut to 255 characters and 676
+    empty weights converted to 0, counted by Ameise, not by the Exporter."""
+    out = tmp_path / "ameise.csv"
+    run(store, supplier="WAGO", input_path=V0926, pin=load_pin(SOURCE_TOML), mapping_file=WAGO_TOML,
+        out_path=out, started_by="tester")
+
+    warnings = [e.payload for e in store.stage_events() if e.stage == "export_warning"]
+    [export] = [e.payload for e in store.stage_events() if e.stage == "export"]
+    assert sum(w["rule"] == "name.cut_at_255" for w in warnings) == 21
+    assert sum(w["rule"] == "weight.empty_becomes_zero" for w in warnings) == 676
+    assert (export["name_cut"], export["weight_empty"]) == (21, 676)
