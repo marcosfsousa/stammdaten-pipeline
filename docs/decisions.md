@@ -311,7 +311,7 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
 - **A missing weight is written as an empty cell, and the row is still exported.** Ameise turns the empty cell into 0 (D19), so the Exporter logs a stage event for each such row that says so (`weight.empty_becomes_zero`). The value stays missing in the Article Record and in the log; the CSV can't carry "missing".
   - Alternative: hold the row back from the export.
   - Reason: weight is not import-critical (D22), and holding rows back would drop about 676 of V0926's articles over it.
-  - A weight in any unit other than `kg` is a Rejection at export (`weight.unit`). That `Artikelgewicht` is in kg is UNCONFIRMED (`docs/ameise-format.md`), and no conversion is defined yet.
+  - A weight in any unit other than `kg` is a Rejection at export (`weight.unit`). That `Artikelgewicht` is in kg is UNCONFIRMED (`docs/ameise-format.md`), and no conversion is defined yet (*superseded: `g` is converted, see the amendment of 11.11.2026, D34*).
 - **A missing price is handled the same way** (`price.empty_may_become_zero`). Whether Ameise turns an empty `Netto-EK` into 0 is UNCONFIRMED, and the event's rule name says so.
 - **Units go through an explicit table in the Exporter:** `Stck` → `Stk`, Wawi's default unit (*not so: the import created `Stk`; see the amendment of 11.11.2026*). The record keeps `Stck` (D20). A unit not in the table is written as it stands and counted in the export's stage event; Ameise adds a unit it doesn't know.
   - Reason: exporting `Stck` as it stands would create a second unit beside `Stk` in Wawi. Translating into the target's vocabulary is the Exporter's job (D8 amendment).
@@ -344,6 +344,15 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
     - Reason: the same as for the empty weight. The row imports, and the difference is logged per row where an owner can find it.
     - Length is counted in Python characters (code points). The name is stored in `tArtikelBeschreibung.cName`, an `nvarchar(255)` column (read from Wawi's schema on 11.11.2026), which counts UTF-16 code units. Whether Ameise counts its 255 in code points or in UTF-16 code units before it cuts is UNCONFIRMED; the two differ only for characters outside the Basic Multilingual Plane, such as an emoji. A local-only test anchors the Exporter's count on V0926 against the import's 21.
     - Export validation is unchanged: a long name is a valid cell in the file.
+- *Amended 11.11.2026 (D34, #59): the weight and sales unit tables.* This replaces "a weight in any unit other than `kg` is a Rejection at export … no conversion is defined yet" above.
+  - **Weights are written in kg through a table:** `kg` × 1, `g` × 0.001. The unit is matched case-insensitively (`KG`, `G`), ASCII only, so a look-alike such as the Kelvin sign before `g` is not `kg`. Any other spelling, a blank one or a missing unit under a weight stays a Rejection at export (`weight.unit`).
+  - **The conversion is exact and never rounded.** The Exporter moves the decimal point rather than multiplying, so the digits stay as the record holds them, beyond Decimal's 28-digit default precision too. Normalisation keeps 3 decimals in the source's unit (D20, D35), so a gram weight is written with 6: `12.500` g → `0,012500`. Trailing zeros are not dropped (ruled by the author).
+  - **The sales unit table gains `ST` → `Stk`.** It stays exact: `st` is not in it, so it is written as it stands and counted.
+  - The record keeps the source's values (`G`, `ST`); only the file holds kg and `Stk`. Nothing new is logged per row, as for `Stck` → `Stk` (ruled by the author).
+  - That `Artikelgewicht` is in kg stays UNCONFIRMED (`docs/ameise-format.md`).
+  - **Golden rows** typed by hand: `100-9A` (`g`, moved from the rejected records), `100-9B` (`KG` and `ST`), `100-9C` (`G`). `100-9D` (`lb`) keeps a `weight.unit` Rejection in the golden set.
+  - **Measured on Kaiser** (11.11.2026, the reference copy in a scratch store, with the reader, `process_rows` and Exporter, under a mapping built from D35's rules): 5,149 written, 0 Rejections at export, 36 `weight.empty_becomes_zero` warnings, export validation clean. That is D35's expectation. All 5,149 written weights (5,063 `G`, 50 `KG`, 36 empty) equal the raw sheet XML's values, rounded and converted by separate code.
+  - A on V0926 is unchanged: a run writes a CSV with the same SHA-256 as the one imported on 11.11.2026.
 
 **D24. The end-to-end run (#11): what one run exports, and where its pin lives.**
 Ruled by the author on 26.10.2026, before the run was built.
@@ -664,6 +673,7 @@ Ruled by the author on 02.11.2026, as D20 was for A. The rules were set on the r
     - The weight.
   - **Covered at export:** of the Exporter's checks, only `weight.unit` rejects anything today, on the 5,113 accepted rows with a weight in `G` or `KG`. The currency (EUR on every row), negative-value, name and GTIN checks reject none. Export validation finds no problem in the 36 rows written.
   - **Not covered:** D34's weight table, which doesn't exist yet. With it the expectation is 0 Rejections at export and 36 `export_warning` events for the rows without a weight, and that is not yet measured. Also not covered: what Ameise does with the file.
+    - *Measured 11.11.2026 (#59):* with the table, 0 Rejections at export and 36 warnings, as expected (D23 amendment of that date).
 
 ## Open: next session
 

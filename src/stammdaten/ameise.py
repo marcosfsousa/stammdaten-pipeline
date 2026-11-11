@@ -28,8 +28,13 @@ COLUMNS = {
 }
 HEADER = tuple(COLUMNS)
 # The record keeps the Supplier's unit (D20); Wawi gets its own name for it.
-UNITS = {"Stck": "Stk"}
-WEIGHT_UNIT = "kg"  # Artikelgewicht in kg is UNCONFIRMED (docs/ameise-format.md)
+# Exact spellings only (D34).
+UNITS = {"Stck": "Stk", "ST": "Stk"}
+# Weights are written in kg (D34): the power of ten each unit is shifted by,
+# so the conversion is exact and never rounded. Matched case-insensitively,
+# ASCII only; any other spelling is a Rejection at export (`weight.unit`).
+# Artikelgewicht in kg is UNCONFIRMED (docs/ameise-format.md).
+WEIGHT_UNITS = {"kg": 0, "g": -3}
 EMPTY_BECOMES = {
     "weight": "weight.empty_becomes_zero",  # D19: Ameise turns an empty weight into 0
     "net_purchase_price": "price.empty_may_become_zero",  # UNCONFIRMED for Netto-EK
@@ -116,7 +121,7 @@ def _failures(record: ArticleRecord, currency: str) -> list[tuple[str, str]]:
     weight = record.weight.value
     if weight is not None and weight < 0:
         failures.append(("weight", "weight.negative"))
-    if weight is not None and record.weight_unit.value != WEIGHT_UNIT:
+    if weight is not None and _kg_shift(record.weight_unit.value) is None:
         failures.append(("weight_unit", "weight.unit"))
     return failures
 
@@ -131,10 +136,20 @@ def _reject(record: ArticleRecord, field: str, rule: str) -> dict:
     }
 
 
+def _kg_shift(unit: str | None) -> int | None:
+    if unit is None or not unit.isascii():  # KELVIN SIGN + g lowercases to "kg"
+        return None
+    return WEIGHT_UNITS.get(unit.lower())
+
+
 def _cell(record: ArticleRecord, field: str) -> str:
     value = getattr(record, field).value
     if value is None:
         return ""
+    if field == "weight":
+        # Shift the exponent: Decimal arithmetic would round past 28 digits.
+        sign, digits, exponent = value.as_tuple()
+        value = Decimal((sign, digits, exponent + _kg_shift(record.weight_unit.value)))
     if isinstance(value, Decimal):
         # Fixed point, never an exponent or a rounding; -0 is written as 0 (D23).
         return format(value.copy_abs() if value.is_zero() else value, "f").replace(".", ",")
