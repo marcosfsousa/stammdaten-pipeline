@@ -34,6 +34,10 @@ EMPTY_BECOMES = {
     "weight": "weight.empty_becomes_zero",  # D19: Ameise turns an empty weight into 0
     "net_purchase_price": "price.empty_may_become_zero",  # UNCONFIRMED for Netto-EK
 }
+# Wawi cuts a longer Artikelname to its first 255 characters and imports the
+# row; the Exporter writes the name in full and warns (D23, 11.11.2026).
+# Counted in code points; how Ameise counts is UNCONFIRMED.
+NAME_MAX = 255
 
 
 def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR",
@@ -63,6 +67,9 @@ def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR"
             {"supplier_article_number": record.supplier_article_number.value, "field": field, "rule": rule}
             for field, rule in EMPTY_BECOMES.items() if getattr(record, field).missing
         ]
+        if len(record.name.value) > NAME_MAX:
+            warnings.append({"supplier_article_number": record.supplier_article_number.value,
+                             "field": "name", "rule": "name.cut_at_255", "length": len(record.name.value)})
 
     text = io.StringIO()
     writer = csv.writer(text, delimiter=";", quotechar='"', doublequote=True,
@@ -85,6 +92,7 @@ def export_ameise(store: Store, supplier: str, path: Path, currency: str = "EUR"
         "rows_rejected": len({p["supplier_article_number"] for p in rejects}),
         "weight_empty": sum(w["field"] == "weight" for w in warnings),
         "price_empty": sum(w["field"] == "net_purchase_price" for w in warnings),
+        "name_cut": sum(w["field"] == "name" for w in warnings),
         "units_as_they_stand": dict(units),
     })
 

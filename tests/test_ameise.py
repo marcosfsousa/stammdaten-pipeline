@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import sqlite3
 import tempfile
@@ -43,6 +44,17 @@ def record(row, **values):
     })
 
 
+# Names around Wawi's limit of 255 characters (D23 amendment of 11.11.2026),
+# typed as literals: 256 characters, then 255, which differ in `105`/`85`.
+NAME_256 = ("Mehrleiter-Durchgangsklemme für Tragschiene TS 35, Querschnitt 0,5 bis 4 mm², Nennstrom 32 A, "
+            "Nennspannung 800 V, mit Hebelbetätigung, Prüfabgriff und Beschriftungsfeld, Gehäuse aus Polyamid, "
+            "Umgebungstemperatur -60 bis +105 °C, Verpackungseinheit 50 Stück")
+NAME_255 = ("Mehrleiter-Durchgangsklemme für Tragschiene TS 35, Querschnitt 0,5 bis 4 mm², Nennstrom 32 A, "
+            "Nennspannung 800 V, mit Hebelbetätigung, Prüfabgriff und Beschriftungsfeld, Gehäuse aus Polyamid, "
+            "Umgebungstemperatur -60 bis +85 °C, Verpackungseinheit 50 Stück")
+# 255 code points, 256 UTF-16 code units: the Exporter counts code points (D23).
+NAME_255_EMOJI = NAME_255[:-1] + "\U0001F4E6"
+
 # The records behind tests/fixtures/ameise_golden.csv. The golden file was
 # written by hand from D23 and docs/ameise-format.md, never from Exporter output.
 WRITTEN = [
@@ -62,6 +74,9 @@ WRITTEN = [
            name="Prüfadapter", net_purchase_price=None, currency="CHF", unit=None, weight=Decimal("0.250")),
     record(7, supplier_article_number="100-6", manufacturer_part_number="100-6", gtin=None,
            name="Endplatte", net_purchase_price=Decimal("-0.00"), weight=Decimal("2.000")),
+    # Written in full; Wawi cuts it to 255 characters (D23 amendment of 11.11.2026).
+    record(12, supplier_article_number="100-6A", manufacturer_part_number="100-6A", gtin=None,
+           name=NAME_256, net_purchase_price=Decimal("1"), weight=Decimal("1.000")),
 ]
 REJECTED = [
     record(8, supplier_article_number="100-7", name="Negativ", net_purchase_price=Decimal("-1.5"),
@@ -125,10 +140,11 @@ def test_export_event_records_the_file_hash_and_counts(store, tmp_path):
         "file": str(out),
         "sha256": hashlib.sha256(GOLDEN.read_bytes()).hexdigest(),
         "currency": "EUR",
-        "rows_written": 6,
+        "rows_written": 7,
         "rows_rejected": 4,
         "weight_empty": 1,
         "price_empty": 1,
+        "name_cut": 1,
         "units_as_they_stand": {"m": 1},
     }]
     assert [e.batch_id for e in store.stage_events() if e.stage == "export"] == ["batch-1"]
@@ -287,7 +303,30 @@ def test_rows_written_with_an_empty_weight_or_price_are_logged_one_by_one(store,
     assert events(store, "export_warning") == [
         {"supplier_article_number": "100-3", "field": "weight", "rule": "weight.empty_becomes_zero"},
         {"supplier_article_number": "100-5", "field": "net_purchase_price", "rule": "price.empty_may_become_zero"},
+        {"supplier_article_number": "100-6A", "field": "name", "rule": "name.cut_at_255", "length": 256},
     ]
+
+
+@pytest.mark.parametrize("name, cut", [
+    (NAME_256, True),
+    (NAME_256 + ", grau", True),  # the logged length is the name's, not the limit's
+    (NAME_255, False),
+    (NAME_255_EMOJI, False),  # counted in code points (D23 amendment of 11.11.2026)
+], ids=["256", "262", "255", "255-code-points-256-utf16"])
+def test_a_name_over_255_characters_is_written_in_full_with_a_warning(tmp_path, name, cut):
+    assert (len(NAME_256), len(NAME_255), len(NAME_255_EMOJI)) == (256, 255, 255)  # the literals
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, name=name)
+
+    assert events(store, "export_reject") == []
+    with out.open(encoding="utf-8", newline="") as f:  # read back with Python's csv module
+        [row] = list(csv.DictReader(f, delimiter=";"))
+    assert row["Artikelname"] == name
+    assert [w for w in events(store, "export_warning") if w["field"] == "name"] == (
+        [{"supplier_article_number": "1", "field": "name", "rule": "name.cut_at_255", "length": len(name)}]
+        if cut else [])
+    assert events(store, "export")[0]["name_cut"] == int(cut)
+    assert check_ameise_file(out) == []
 
 
 def test_export_currency_is_a_parameter(store, tmp_path):
