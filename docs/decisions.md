@@ -628,6 +628,19 @@ Total: 9–9.5 sessions (18–19 plan hours) with item 1 at its full box, the re
 
 **Rulings for Kaiser:** D34 (reading and exporting real files) and D35 (Kaiser's rules).
 
+- *Amended 11.11.2026, ruled by the author:* **#70 and #71 are taken next, before the rest of item 2, and issues are no longer taken lowest issue number first.**
+  - **Order:** #70, then #71, then #60 onward as filed. The D33 items keep their order (#60–#68), and #69 stays reserved.
+  - **The rule dropped:** "lowest unblocked issue first", stated in CLAUDE.md since 02.11.2026. Issue numbers record when an issue was filed, not when it is taken. The order is the one written here and in CLAUDE.md's "Next".
+  - **What #70 and #71 are:** test-suite integrity (#70) and regression tests for rule 5's `failed` close (#71). Both came from the test-suite review of 01.–02.11.2026 and were filed outside this list, to be taken after #68. Each is about 0.5 session.
+  - **Why first:**
+    - #62 relies on the Mapping Confirmation test that has not run since #16. D35 rules Kaiser's manufacturer and manufacturer part number as missing, which is the `missing` path that test covers.
+    - #60, #62, #63, #64, #65 and #66 all add tests. With #70 first, those tests get the shared `store` fixture, the F811 gate in CI and D16's list of tests that need a particular environment.
+    - #71 guards the eval's shared store before #62 adds a third Supplier and #64 adds 5 proposal batches per Supplier.
+    - Taken after #68, they would be the first work cut if hours ran out.
+  - **Hours:** both count in this review's slip at their own figure, 0.5 session (1.0 h) each, like a D33 issue. The total becomes 10–10.5 sessions (20–21 plan hours), up to 1 h over the 20 plan hours. The finished items have covered that so far: 3.25 h logged against 6.0 plan hours for #56–#59, so slip is −2.75 h. If hours still run out, the reservation rule above stops the order, as before, and the cut falls on the end of the list.
+  - Alternative: #70 first, and #71 just before #62.
+  - Reason against: #71 is as cheap, and it protects the eval code that #62 and #64 extend.
+
 **Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`), holding `G`, `KG` or empty (36 rows, which have no weight); column G is Preisgruppe.
 
 **D34. Reading and exporting real files: repeated headers and unit tables.**
