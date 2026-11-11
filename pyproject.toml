@@ -17,7 +17,7 @@ packages = ["src/stammdaten"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-rs"
+addopts = "-rsx"
 xfail_strict = true
 
 [tool.ruff.lint]
