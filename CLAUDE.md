@@ -105,8 +105,21 @@ Weeks 3–4, third sitting (11.11.2026). #58 is done (PR #76), in 0.5 h against 
 - **Downstream:** proposals, confirmation, the run and the eval take headers as read, unchanged. No test yet takes a bracketed header through propose, confirm and the run; Kaiser's eval (#62) is the first.
 - **Kaiser anchor:** the reference copy read with the new reader against the raw sheet XML: 57 headers, 5,175 rows, repeats at Z and BE, `renamed` equal. A and B read as before (968 tests with V0926 and B present).
 
+Weeks 3–4, fourth sitting (11.11.2026). #59 is done (PR #78), in 0.5 h against its half session.
+- **Weights (D34, D23 amendment of 11.11.2026):** the Exporter writes weights in kg through `WEIGHT_UNITS` in `ameise.py`, with `kg` × 1 and `g` × 0.001. The unit is matched case-insensitively, ASCII only, so the Kelvin sign + `g` is refused.
+  - The conversion moves the decimal point, so it is exact and never rounded. A gram weight keeps normalisation's 3 decimals and is written with 6 (`12.500` g → `0,012500`), trailing zeros kept.
+  - Any other spelling, or no unit under a weight, stays a `weight.unit` Rejection at export. Nothing new is logged per row.
+  - Whether Wawi stores all 6 decimals is UNCONFIRMED (`docs/ameise-format.md`); Kaiser's import would be the first test.
+- **Sales units:** `UNITS` gains `ST` → `Stk` and stays exact (`st` is written as it stands and counted). The record keeps the source's values.
+- **Golden rows** typed by hand: `100-9A` (`g`), `100-9B` (`KG`, `ST`), `100-9C` (`G`); `100-9D` (`lb`) is rejected.
+- **Anchors:**
+  - A on V0926 writes a CSV byte-identical to the 11.11 import's.
+  - Kaiser in a scratch store, under a mapping from D35's rules: 5,149 written, 0 Rejections at export, 36 empty-weight warnings, which is D35's expectation (D35 note). All written weights equal the raw sheet XML's.
+  - 994 tests, with V0926 and B present.
+- **Open for #62:** D35 doesn't rule which column fills Kaiser's `name`. The scratch anchor used `Pro Name`, which affects only `name.missing`.
+
 **Next:** the weeks 3–4 issues #58–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #69 is taken only once the reservation applies (D33), never as the lowest unblocked issue.
-- Kaiser: #58 reader rename (D34) is done. #59 Exporter unit tables (D34) is next, with no blocker. Then #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
+- Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. #60 fetch and pins is next, with no blocker. Then #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (its blocker, #58, is closed).
 - Log report: #66 provenance fixes, #67 the report.
