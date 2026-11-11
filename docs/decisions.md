@@ -312,7 +312,7 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
   - Reason: weight is not import-critical (D22), and holding rows back would drop about 676 of V0926's articles over it.
   - A weight in any unit other than `kg` is a Rejection at export (`weight.unit`). That `Artikelgewicht` is in kg is UNCONFIRMED (`docs/ameise-format.md`), and no conversion is defined yet.
 - **A missing price is handled the same way** (`price.empty_may_become_zero`). Whether Ameise turns an empty `Netto-EK` into 0 is UNCONFIRMED, and the event's rule name says so.
-- **Units go through an explicit table in the Exporter:** `Stck` → `Stk`, Wawi's default unit. The record keeps `Stck` (D20). A unit not in the table is written as it stands and counted in the export's stage event; Ameise adds a unit it doesn't know.
+- **Units go through an explicit table in the Exporter:** `Stck` → `Stk`, Wawi's default unit (*not so: the import created `Stk`; see the amendment of 11.11.2026*). The record keeps `Stck` (D20). A unit not in the table is written as it stands and counted in the export's stage event; Ameise adds a unit it doesn't know.
   - Reason: exporting `Stck` as it stands would create a second unit beside `Stk` in Wawi. Translating into the target's vocabulary is the Exporter's job (D8 amendment).
 - **Currency:** Ameise has no currency field, so the Exporter is told the currency its prices must be in (EUR for A). A record whose price has a missing or different currency is a Rejection at export (`currency.mismatch`). A record with no price is exported whatever its currency.
   - Reason: a foreign price would otherwise reach Wawi as a euro price, with no trace in the file.
@@ -335,6 +335,14 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
   - **Not tested, because A has no such value:** an empty price, a GTIN with a leading zero, a unit other than `Stk`, another currency.
   - **New, open for #57:** Wawi cuts an `Artikelname` longer than 255 characters to its first 255, with a warning only, and imports the row (21 of A's rows; a space at the end of the cut is dropped too). The stored name then differs from the Article Record, as an empty weight does. How the Exporter treats it is not decided here.
   - **New, outside the CSV:** an import needs a category (none is refused) and takes the VAT rate from the template's defaults; both are template settings, not Exporter columns.
+- *Amended 11.11.2026 (#57), ruled by the author: the code side of the import.*
+  - **Units:** the premise is corrected, the rule stays. `Stk` is not a unit Wawi starts with; Ameise creates it from the first row that names it, and every later article is linked to that one unit. The table still maps `Stck` → `Stk` so that Wawi holds one unit, not two. No code change.
+  - **A name over 255 characters is written in full, and the row is exported.** The Exporter logs one `export_warning` per such row (`name.cut_at_255`, with the supplier article number and the name's length), and the `export` stage event counts them (`name_cut`). The Article Record and the log keep the full name; Wawi stores its first 255 characters, as for an empty weight it stores 0.
+    - Alternative: a Rejection at export (`name.too_long`). Wawi would never hold a name that differs from the record, but rows that import would be held back: 21 of A's articles, over a field whose import-critical rule (D22) is about a missing name, not a long one.
+    - Alternative: the Exporter cuts the name itself. The CSV would equal what Wawi stores, but the Exporter would copy a Wawi rule seen in one import (the dropped trailing space included), and the file would no longer carry the record's value.
+    - Reason: the same as for the empty weight. The row imports, and the difference is logged per row where an owner can find it.
+    - Length is counted in Python characters (code points). The name is stored in `tArtikelBeschreibung.cName`, an `nvarchar(255)` column (read from Wawi's schema on 11.11.2026), which counts UTF-16 code units. Whether Ameise counts its 255 in code points or in UTF-16 code units before it cuts is UNCONFIRMED; the two differ only for characters outside the Basic Multilingual Plane, such as an emoji. A local-only test anchors the Exporter's count on V0926 against the import's 21.
+    - Export validation is unchanged: a long name is a valid cell in the file.
 
 **D24. The end-to-end run (#11): what one run exports, and where its pin lives.**
 Ruled by the author on 26.10.2026, before the run was built.
