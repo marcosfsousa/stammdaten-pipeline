@@ -18,7 +18,7 @@ from stammdaten.record import FieldKind
 from stammdaten.store import Store
 
 from test_propose import FakeLLM, answer
-from test_store import Ticker
+from test_store import CONNECTION_MODES, Ticker
 
 SUPPLIER = "B"
 # The first real proposal for B (28.10.2026): `EAN Karton` and `Warengruppe` as none.
@@ -303,6 +303,32 @@ def confirm_b(store, logged, answers=PROPOSED, fills=KG, by="marcos"):
         return confirm(store, SUPPLIER, by, logged, answers, fills)
     finally:
         store.close_batch()
+
+
+@pytest.mark.parametrize("mode", CONNECTION_MODES)
+def test_a_confirmation_failing_at_its_last_write_stores_no_mapping_in_every_connection_mode(
+        mode, b_path, monkeypatch):
+    ticker = Ticker()
+    store = Store(sqlite3.connect(":memory:", **CONNECTION_MODES[mode]), clock=ticker.now,
+                  new_batch_id=ticker.batch_id)
+    store.open_batch("tester")
+    propose_mapping(store, FakeLLM(answer(PROPOSED)), SUPPLIER, HEADERS, read_xlsx(b_path, store))
+    store.close_batch()
+    logged = logged_proposals(store, SUPPLIER)
+    log_stage = Store.log_stage
+
+    def failing(self, stage, payload):
+        if stage == "mapping_confirmation":
+            raise ValueError("injected failure")
+        return log_stage(self, stage, payload)
+    monkeypatch.setattr(Store, "log_stage", failing)
+    store.open_batch("tester")
+    with pytest.raises(ValueError, match="injected failure"):
+        confirm(store, SUPPLIER, "marcos", logged, PROPOSED, KG)
+    store.close_batch("failed")
+    assert store.mappings(SUPPLIER) == []
+    # D30: what the human made of each proposal stays logged, in the failed batch
+    assert len(stage(store, "mapping_review")) == len(HEADERS)
 
 
 def test_confirmation_stores_the_mapping_with_who_and_when(store, propose):

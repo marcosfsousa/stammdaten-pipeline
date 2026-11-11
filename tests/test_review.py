@@ -9,7 +9,7 @@ from stammdaten.store import Store
 from stammdaten.value_review import Decision, ValueReview
 
 from test_rows import FILE, SHEET, SUPPLIER, confirm, raw
-from test_store import Ticker
+from test_store import CONNECTION_MODES, Ticker
 
 LOST = {"100-2": 212345678909, "100-3": 36000291452}  # 0212345678909 and 0036000291452 as number cells
 
@@ -269,3 +269,44 @@ def test_nothing_pending_says_so(db, capsys):
 def test_no_store_is_refused(tmp_path, capsys):
     assert review(tmp_path / "none.sqlite", Human()) == 1
     assert not (tmp_path / "none.sqlite").exists()
+
+
+# --- a step that fails closes its batch as failed, and writes nothing (rule 5, #71)
+
+
+def fail_on_second_save(monkeypatch):
+    """The second decision's save fails, so the first one has already been written."""
+    save, calls = Store.save_value_review, []
+
+    def failing(self, review):
+        calls.append(review)
+        if len(calls) == 2:
+            raise ValueError("injected failure")
+        return save(self, review)
+    monkeypatch.setattr(Store, "save_value_review", failing)
+
+
+def test_a_failing_record_closes_its_batch_as_failed_and_stores_no_decision(db, monkeypatch, capsys):
+    fail_on_second_save(monkeypatch)
+    assert review(db, Human(**{"100-2": "a", "100-3": "a"}, **CONFIRM)) == 1
+    assert "Review refused: injected failure" in capsys.readouterr().err
+    s = Store(sqlite3.connect(db))
+    assert [status for (status,) in s.conn.execute("SELECT status FROM batches ORDER BY rowid")] == [
+        "finished", "failed"]  # the run, then the review
+    assert s.conn.execute("SELECT COUNT(*) FROM value_reviews").fetchone() == (0,)
+    assert [e for e in s.stage_events() if e.stage == "value_review"] == []
+
+
+@pytest.mark.parametrize("mode", CONNECTION_MODES)
+def test_a_failing_record_stores_no_decision_in_every_connection_mode(mode, monkeypatch):
+    ticker = Ticker()
+    s = Store(sqlite3.connect(":memory:", **CONNECTION_MODES[mode]), clock=ticker.now, new_batch_id=ticker.batch_id)
+    confirm(s)
+    batch = run(s)
+    fail_on_second_save(monkeypatch)
+    s.open_batch("marcos")
+    with pytest.raises(ValueError, match="injected failure"):
+        record(s, [decision(HELD_2, pending_batch=batch), decision(HELD_3, pending_batch=batch)])
+    s.close_batch("failed")
+    assert s.conn.execute("SELECT COUNT(*) FROM value_reviews").fetchone() == (0,)
+    assert [e for e in s.stage_events() if e.stage == "value_review"] == []
