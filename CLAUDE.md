@@ -118,8 +118,17 @@ Weeks 3–4, fourth sitting (11.11.2026). #59 is done (PR #78), in 0.5 h against
   - 994 tests, with V0926 and B present.
 - **Open for #62:** D35 doesn't rule which column fills Kaiser's `name`. The scratch anchor used `Pro Name`, which affects only `name.missing`.
 
+Weeks 3–4, fifth sitting (11.11.2026). #70 is done (PR #81), in 0.5 h against its half session.
+- **D16 amendment of 11.11.2026:** test-suite integrity is a requirement in its own right. Every test written is collected and run, and CI shows which tests it doesn't run.
+- **The replaced test:** since #16, `test_confirm.py`'s `build_mapping` test was replaced by the later prompt test of the same name and never ran. It is now `test_build_mapping_keeps_same_as_and_missing`, and it passed as it stood (994 → 995 tests).
+- **Safeguards:**
+  - CI runs `ruff check src tests scripts` (F811 only, `ruff==0.12.0` pinned in the `dev` extra, `[tool.ruff.lint]` in `pyproject.toml`) before pytest. No F811 ignore exists. A throwaway branch showed the step failing CI with pytest skipped.
+  - A fixture shared between test files lives in `tests/conftest.py` (`store` for now) and is never imported from another test file. `Ticker` stays importable from `test_store.py`.
+  - pytest runs with `-rsx` (every skip and xfail reason printed, locally and in CI) and `xfail_strict = true`.
+- **Tests that depend on where they run** (listed by name in the amendment): four need V0926 in `input/` (CI skips them), one needs a git checkout and git on PATH, and the two hook tests in `test_check_data_files.py` need git, `/bin/sh` and `python` on PATH. CI: 991 passed, 4 skipped.
+
 **Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
-- Test suite first (D33 amendment of 11.11.2026): **#70 test-suite integrity is next**, then #71 regression tests for the `failed` close (rule 5). Neither has a blocker.
+- Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity is done. **#71 regression tests for the `failed` close (rule 5) is next**; it has no blocker.
 - Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. Then #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (its blocker, #58, is closed).
