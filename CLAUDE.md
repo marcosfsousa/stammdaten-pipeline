@@ -91,12 +91,15 @@ Weeks 3–4, first sitting (10.11.2026; hours and slip in the timelog). #56 is d
 - **The setup:** Wawi also needs a category: `Import WAGO` is the default in the Ameise template `stammdaten-wago`. Ameise connects as the SQL login `ameise_test`, since the `sa` password is unknown.
 - **The import:** 30,890 imported and 10 updated. Wawi holds 30,900 of A's articles, every field stored as written, except 676 empty weights stored as 0 and 21 names cut to 255 characters.
 - **Where it's written up:** `docs/ameise-format.md` (*Wawi setup for the import*, source `[Import]`) and the D19/D23 amendments of 10.11.2026. D23's amendment lists what the import confirmed and broke: `Stk` was not Wawi's default unit, and the import created it.
-- **For #57:** names over 255 characters need the author's ruling before code (comment on #57).
-- **Reading Wawi's database:** read-only queries work with `sqlcmd -S "localhost\JTLWAWI" -E -C -d eazybusiness`. sqlcmd cuts columns at 256 characters unless `-y 8000`, so compare text as hex.
+- **Reading Wawi's database:** read-only queries work with `sqlcmd -S "localhost\JTLWAWI" -E -C -d eazybusiness`. sqlcmd cuts columns at 256 characters unless `-y 8000`, so compare text as hex. The agent's `sqlcmd` calls are blocked by the auto-mode classifier, so the author runs them with `!`.
 
-**Next:** the weeks 3–4 issues #57–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #69 is taken only once the reservation applies (D33), never as the lowest unblocked issue.
-- Import: #57 code side, next. It starts with the ruling on names over 255 characters. #56 and #57 count 2 sessions together once both are closed; 2.5 h of the box are left.
-- Kaiser: #58 reader rename (D34), #59 Exporter unit tables (D34), #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
+Weeks 3–4, second sitting (11.11.2026). #57 is done (PR #74), so the import item is closed: #56 and #57 took 2.25 h of their 4.0 h box.
+- **Long names (D23 amendment of 11.11.2026):** an `Artikelname` over 255 characters is written in full, and the row is exported. The Exporter logs one `export_warning` per such row (`name.cut_at_255`, with the length), and the `export` stage event counts them (`name_cut`). Length is counted in code points. `cName` is `nvarchar(255)`; how Ameise counts its 255 is UNCONFIRMED. The `Stk` premise is corrected in the same amendment, and the units rule is unchanged.
+- **Tests:** golden row `100-6A` (256 characters, typed by hand). A local-only test anchors V0926's 21 names and 676 weights on Ameise's own warnings log.
+- **Second import:** a byte-identical CSV, imported with *Nur importieren/aktualisieren, wenn … geändert* on `Nein`, gave 0 imported and 30,900 updated (`ameise_importvorgang`). Wawi still holds 30,900 articles. Written up in `docs/ameise-format.md` (*Import behaviour*). No open UNCONFIRMED mark was settled, because A has no empty price, no leading-zero GTIN, no other unit and no other currency.
+
+**Next:** the weeks 3–4 issues #58–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #69 is taken only once the reservation applies (D33), never as the lowest unblocked issue.
+- Kaiser: #58 reader rename (D34), next, with no blocker. Then #59 Exporter unit tables (D34), #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (blocked by #58).
 - Log report: #66 provenance fixes, #67 the report.
