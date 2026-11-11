@@ -127,9 +127,26 @@ Weeks 3–4, fifth sitting (11.11.2026). #70 is done (PR #81), in 0.5 h against 
   - pytest runs with `-rsx` (every skip and xfail reason printed, locally and in CI) and `xfail_strict = true`.
 - **Tests that depend on where they run** (listed by name in the amendment): four need V0926 in `input/` (CI skips them), one needs a git checkout and git on PATH, and the two hook tests in `test_check_data_files.py` need git, `/bin/sh` and `python` on PATH. CI: 991 passed, 4 skipped.
 
+Weeks 3–4, sixth sitting (11.11.2026). #71 is done (PR #83), in 0.5 h against its half session.
+- **The defect:** the review command and the eval's two scripted steps already closed their batch as `failed`, but each one left behind the writes it had made before the failure.
+  - A failed review left its earlier decisions stored. The next `run` applied them, `review` no longer offered them, and `record` refused them as already decided.
+  - A confirmation that failed at its `mapping_confirmation` event left a **confirmed** mapping under the failed batch. `run --stored-mapping` and `propose_mapping` used it, and `refuse_if_confirmed` refused a new confirmation.
+- **The fix (D30 and D31 amendments of 11.11.2026):**
+  - `Store._atomic()` is now the public `Store.atomic()`. Its savepoints nest.
+  - `review.record()` writes all its decisions and their events in one transaction.
+  - `confirm()` writes the mapping, its confirmation and the `mapping_confirmation` event in one transaction. Its `mapping_review` and `mapping_field_set` events still stay in the `failed` batch, as D30 rules.
+  - The catch clauses are unchanged. A `ValueError` refuses a step; any other exception, e.g. from sqlite, still stops the whole command (ruled by the author).
+- **Tests:** each test makes a later write fail with a `ValueError`.
+  - Review CLI: the command returns 1, the batch is `failed`, and no decision is stored.
+  - Eval confirmation and decision steps: B is refused and stores nothing, and WAGO still runs and passes.
+  - 8 tests, one per connection mode, for `record()` and `confirm()`.
+  - Each test fails when its `failed` close is removed (checked by hand).
+  - 1,006 tests pass with V0926 and B present.
+- **Left as is:** `mapping.store_confirmed_file`, used by `run` with a mapping file, still saves and confirms in two writes. The worst a failure leaves is an unconfirmed version, which the next run confirms.
+
 **Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
-- Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity is done. **#71 regression tests for the `failed` close (rule 5) is next**; it has no blocker.
-- Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. Then #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
+- Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity and #71 regression tests for the `failed` close (rule 5) are done.
+- Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. **#60 fetch and pins is next**. Then #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (its blocker, #58, is closed).
 - Log report: #66 provenance fixes, #67 the report.
