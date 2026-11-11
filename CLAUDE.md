@@ -118,8 +118,9 @@ Weeks 3–4, fourth sitting (11.11.2026). #59 is done (PR #78), in 0.5 h against
   - 994 tests, with V0926 and B present.
 - **Open for #62:** D35 doesn't rule which column fills Kaiser's `name`. The scratch anchor used `Pro Name`, which affects only `name.missing`.
 
-**Next:** the weeks 3–4 issues #58–#69 (filed 02.11.2026), numbered in D33's order with blocking edges as "blocked by" links. Work is taken in issue-number order, lowest unblocked issue first, so D33's priority holds if hours run out. #69 is taken only once the reservation applies (D33), never as the lowest unblocked issue.
-- Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. #60 fetch and pins is next, with no blocker. Then #61 ground truth (`human`), #62 Kaiser in the eval.
+**Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
+- Test suite first (D33 amendment of 11.11.2026): **#70 test-suite integrity is next**, then #71 regression tests for the `failed` close (rule 5). Neither has a blocker.
+- Kaiser: #58 reader rename and #59 Exporter unit tables (D34) are done. Then #60 fetch and pins, #61 ground truth (`human`), #62 Kaiser in the eval.
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (its blocker, #58, is closed).
 - Log report: #66 provenance fixes, #67 the report.
