@@ -77,6 +77,14 @@ WRITTEN = [
     # Written in full; Wawi cuts it to 255 characters (D23 amendment of 11.11.2026).
     record(12, supplier_article_number="100-6A", manufacturer_part_number="100-6A", gtin=None,
            name=NAME_256, net_purchase_price=Decimal("1"), weight=Decimal("1.000")),
+    # D34: weights converted to kg through a table, case-insensitive and exact;
+    # the sales unit ST is written as Stk. The record keeps the source's values.
+    record(11, supplier_article_number="100-9A", name="Gramm", net_purchase_price=Decimal("3"),
+           weight=Decimal("4.000"), weight_unit="g"),
+    record(13, supplier_article_number="100-9B", name="Kilogramm groß", net_purchase_price=Decimal("3"),
+           unit="ST", weight=Decimal("1.250"), weight_unit="KG"),
+    record(14, supplier_article_number="100-9C", name="Gramm groß", net_purchase_price=Decimal("3"),
+           weight=Decimal("12.500"), weight_unit="G"),
 ]
 REJECTED = [
     record(8, supplier_article_number="100-7", name="Negativ", net_purchase_price=Decimal("-1.5"),
@@ -85,8 +93,9 @@ REJECTED = [
            currency="CHF", weight=Decimal("1.000")),
     record(10, supplier_article_number="100-9", name="Ohne Währung", net_purchase_price=Decimal("3"),
            currency=None, weight=Decimal("1.000")),
-    record(11, supplier_article_number="100-9A", name="Gramm", net_purchase_price=Decimal("3"),
-           weight=Decimal("4.000"), weight_unit="g"),
+    # A weight unit not in the table stays a Rejection (D34).
+    record(15, supplier_article_number="100-9D", name="Pfund", net_purchase_price=Decimal("3"),
+           weight=Decimal("1.000"), weight_unit="lb"),
 ]
 
 
@@ -125,6 +134,10 @@ def test_export_never_changes_a_record(store, tmp_path):
 
     assert store.records(SUPPLIER) == before
     assert store.get(SUPPLIER, "100-1").unit.value == "Stck"  # D20: the record keeps Stck
+    # D34: the record keeps the source's units; only the file holds kg and Stk.
+    assert store.get(SUPPLIER, "100-9B").unit.value == "ST"
+    assert store.get(SUPPLIER, "100-9B").weight_unit.value == "KG"
+    assert store.get(SUPPLIER, "100-9C").weight.value == Decimal("12.500")
 
 
 # --- criterion 4: the file's hash is logged under the batch ID
@@ -140,7 +153,7 @@ def test_export_event_records_the_file_hash_and_counts(store, tmp_path):
         "file": str(out),
         "sha256": hashlib.sha256(GOLDEN.read_bytes()).hexdigest(),
         "currency": "EUR",
-        "rows_written": 7,
+        "rows_written": 10,
         "rows_rejected": 4,
         "weight_empty": 1,
         "price_empty": 1,
@@ -193,8 +206,8 @@ def test_each_rejection_at_export_is_logged_with_its_field_source(store, tmp_pat
          "field": "currency", "rule": "currency.mismatch", "column": None, "value": "CHF"},
         {"supplier_article_number": "100-9", "file": FILE, "sheet": SHEET, "row": 10,
          "field": "currency", "rule": "currency.mismatch", "column": None, "value": None},
-        {"supplier_article_number": "100-9A", "file": FILE, "sheet": SHEET, "row": 11,
-         "field": "weight_unit", "rule": "weight.unit", "column": None, "value": "g"},
+        {"supplier_article_number": "100-9D", "file": FILE, "sheet": SHEET, "row": 15,
+         "field": "weight_unit", "rule": "weight.unit", "column": None, "value": "lb"},
     ]
 
 
@@ -258,6 +271,65 @@ def test_a_negative_zero_weight_is_written_as_zero(tmp_path):
     assert out.read_text(encoding="utf-8").splitlines()[1].endswith(";0,000")
 
 
+# --- D34: the weight and sales unit tables
+
+
+@pytest.mark.parametrize("unit, weight, cell", [
+    ("kg", "1.250", "1,250"),
+    ("KG", "1.250", "1,250"),
+    ("Kg", "1.250", "1,250"),
+    ("kG", "1.250", "1,250"),
+    ("g", "4.000", "0,004000"),
+    ("G", "12.500", "0,012500"),
+    ("g", "1500.000", "1,500000"),
+    ("g", "0.001", "0,000001"),
+    ("g", "-0.000", "0,000000"),
+    ("g", "150", "0,150"),
+    # More digits than Decimal's default precision of 28: converted exactly, never rounded.
+    ("g", "1234567890123456789012345678901.234", "1234567890123456789012345678,901234"),
+    ("kg", "1234567890123456789012345678901.234", "1234567890123456789012345678901,234"),
+])
+def test_a_weight_is_written_in_kg_through_the_table(tmp_path, unit, weight, cell):
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, weight=Decimal(weight), weight_unit=unit)
+
+    assert events(store, "export_reject") == []
+    assert out.read_text(encoding="utf-8").splitlines()[1].endswith(";" + cell)
+    assert store.get(SUPPLIER, "1").weight_unit.value == unit  # the record keeps the source's unit
+    assert check_ameise_file(out) == []
+
+
+@pytest.mark.parametrize("unit", [
+    "gr", "Gramm", "mg", "lb", "t", "", " kg", "g ",
+    "\u212ag",  # KELVIN SIGN + g: lowercases to "kg", but is not a spelling in the table
+])
+def test_a_weight_unit_not_in_the_table_stays_a_rejection(tmp_path, unit):
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, weight=Decimal("1.000"), weight_unit=unit)
+
+    assert [(e["field"], e["rule"], e["value"]) for e in events(store, "export_reject")] == [
+        ("weight_unit", "weight.unit", unit)]
+    assert out.read_bytes() == GOLDEN.read_bytes().split(b"\r\n")[0] + b"\r\n"
+
+
+@pytest.mark.parametrize("unit, cell, as_they_stand", [
+    ("ST", "Stk", {}),
+    ("Stck", "Stk", {}),
+    ("Stk", "Stk", {}),
+    ("st", "st", {"st": 1}),  # the sales unit table is exact; only weights ignore case (D34)
+    ("St.", "St.", {"St.": 1}),
+])
+def test_a_sales_unit_is_written_through_the_table(tmp_path, unit, cell, as_they_stand):
+    out = tmp_path / "ameise.csv"
+    store = export_one(out, unit=unit)
+
+    with out.open(encoding="utf-8", newline="") as f:
+        [row] = list(csv.DictReader(f, delimiter=";"))
+    assert row["Verkaufseinheit"] == cell
+    assert events(store, "export")[0]["units_as_they_stand"] == as_they_stand
+    assert store.get(SUPPLIER, "1").unit.value == unit
+
+
 def test_rejections_at_export_are_told_apart_from_those_in_normalisation(store, tmp_path):
     export_ameise(store, SUPPLIER, tmp_path / "ameise.csv")
 
@@ -278,7 +350,7 @@ fields = st.fixed_dictionaries({
     "currency": st.just("EUR") | st.sampled_from(["CHF", None]),
     "unit": texts | st.none(),
     "weight": decimals,
-    "weight_unit": st.just("kg") | st.sampled_from(["g", None]),
+    "weight_unit": st.just("kg") | st.sampled_from(["g", "G", "KG", "Kg", "lb", None]),
 })
 
 
@@ -363,7 +435,7 @@ def swap(old, new):
     (swap("0,0000005", "5E-7"), "number.format"),
     (swap("12,5", "-12,5"), "number.format"),
     (swap("10000000000000000", "10.000.000.000.000.000"), "number.format"),
-    (swap("0,004", "0.004"), "number.format"),
+    (swap(";0,004\r\n", ";0.004\r\n"), "number.format"),
     (swap("0,250", " 0,250"), "number.format"),
     (swap("2000000000015", "2000000000016"), "gtin.check_digit"),
     (swap("20000004", "2000000X"), "gtin.not_digits"),
