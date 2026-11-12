@@ -45,6 +45,9 @@ Found in all four files: every EAN has 13 digits, there are **no EAN-8** codes a
 ### Kaiser Elektro (installation boxes, cable glands): model for B
 
 - **File:** https://assets.kaiser-elektro.de/misc/PD_Excel_DE-Kaiser-Preisdaten_20260701.zip. The ZIP holds the XLSX plus `__MACOSX` junk files.
+- **Pins** (`scripts/fetch_kaiser.py`, #60), checked on 12.11.2026, when the server gave the ZIP's Last-Modified as 03.08.2026:
+  - the ZIP: SHA-256 `be22354f3d4e882c7f36255c47e5eb10d08ed3d41e3a658a1deda2da2f5e0834`;
+  - the XLSX inside it, `Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx`: SHA-256 `719cad9ae3e9b8407c3721ae35215bda99ce774bfb728ac6a647fe422794cf59`, equal to the reference copy D35 was set on and to the hash in `tests/fixtures/identifier_literals.toml`.
 - **Size:** about 5,175 rows.
 - **Headers:** Artikelnummer, Preis, Währung, Preismengeneinheit, Einheit, …, EAN/GTIN, Pro Name, EAN/GTIN PAK/KAR/PAL, Einzelgewicht with a separate unit column (AC, `Einzelgewicht-Einheit`, holding `G`, `KG` or empty (36 rows, which have no weight)), and dimensions.
 - **Part-number styles** (the most varied of the four):

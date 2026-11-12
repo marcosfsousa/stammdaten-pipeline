@@ -18,7 +18,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
    git config core.hooksPath .githooks
    ```
 
-3. Keep a copy of the WAGO price list V0926 outside the clone. The fetch script pins its SHA-256, so the copy can be identified if the download changes or disappears.
+3. Keep a copy of the WAGO price list V0926 outside the clone, and one of Kaiser's ZIP or the XLSX inside it. The fetch scripts pin their SHA-256, so the copies can be identified if a download changes or disappears.
 
 4. Fetch V0926 into `input/`:
 
@@ -28,7 +28,15 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
    It finds the download link on WAGO's page, checks the file name and SHA-256 against the pin, and only then places the file. On a mismatch it stops and places nothing; a file already in `input/` that fails the pin is moved aside to `…V0926.mismatch.xlsx`. Either way, A's ground truth has to be re-checked against the new file first (D16). If WAGO no longer offers V0926, load your copy from step 3 instead: `python scripts/fetch_v0926.py --from <path>\EURO-Preisliste-202620-V0926.xlsx`.
 
-5. Generate the synthetic Supplier B into `input/supplier_b/`:
+5. Fetch Kaiser's price list into `input/`:
+
+   ```sh
+   python scripts/fetch_kaiser.py
+   ```
+
+   It downloads Kaiser's ZIP and checks it against its SHA-256 pin before opening it. Then it takes out the one XLSX, ignoring the `__MACOSX` entries, and checks that against its own pin, the one the run reads (`src/stammdaten/eval/ground_truth/kaiser_2026-07-01.source.toml`). Only the XLSX is placed; the ZIP is not kept. On a mismatch it stops and places nothing, and a file already in `input/` that fails the pin is moved aside, as for V0926. D35's rules and Kaiser's ground truth then have to be re-checked against the new file (D16). To load your copy from step 3 instead: `python scripts/fetch_kaiser.py --from <path>`, where the file is either `PD_Excel_DE-Kaiser-Preisdaten_20260701.zip` or `Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx`. The arguments are checked first, so an unknown option or a `--from` path that doesn't exist stops the script before anything else happens. A file already in `input/` is checked before `--from` is used: if it matches the pin it is kept and `--from` is not read, and if it doesn't it is moved aside and the script stops, so run it again.
+
+6. Generate the synthetic Supplier B into `input/supplier_b/`:
 
    ```sh
    python -m stammdaten.eval.generator_b
@@ -36,7 +44,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
    It writes the price list, its ground truth, the rows the rules should reject and the list of planted mess (D27). The same seed always gives the same file; its SHA-256 is pinned in `src/stammdaten/eval/ground_truth/supplier_b.source.toml`.
 
-6. Run the tests:
+7. Run the tests:
 
    ```sh
    pytest
@@ -44,7 +52,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 
    With V0926 in `input/`, this includes the check that A's identifiers come out at 100 % against the ground truth.
 
-7. Only for calls to Groq: put the API key in a `.env` file at the repo root (`GROQ_API_KEY=...`; the file is gitignored). So far only `scripts/record_groq.py` reads it. The tests don't need it: they replay responses recorded once from the pinned model. When the pinned model changes, re-record them as described in `tests/fixtures/groq/README.md` (D28).
+8. Only for calls to Groq: put the API key in a `.env` file at the repo root (`GROQ_API_KEY=...`; the file is gitignored). So far only `scripts/record_groq.py` reads it. The tests don't need it: they replay responses recorded once from the pinned model. When the pinned model changes, re-record them as described in `tests/fixtures/groq/README.md` (D28).
 
 ## Run
 
