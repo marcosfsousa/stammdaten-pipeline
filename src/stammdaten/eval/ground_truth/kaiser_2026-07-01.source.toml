@@ -1,0 +1,8 @@
+# Pin for Kaiser (#60, D24, D35): the file D35's rules were set on and the
+# ground truth (#61) is typed from. Same file name and SHA-256 as the XLSX pin in
+# scripts/fetch_kaiser.py and as the Kaiser rows of
+# tests/fixtures/identifier_literals.toml; tests hold all three equal.
+file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
+sha256 = "719cad9ae3e9b8407c3721ae35215bda99ce774bfb728ac6a647fe422794cf59"
+checked_by = ""   # filled in #61 by whoever types the ground truth
+checked_on = ""   # DD.MM.YYYY
