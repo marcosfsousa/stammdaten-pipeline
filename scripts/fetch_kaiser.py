@@ -73,36 +73,57 @@ def unpack(zip_path: Path, dest: Path) -> int:
     return 0
 
 
-def parse_from(argv: list[str]) -> str | None:
+def parse_args(argv: list[str]) -> tuple[Path | None, str | None]:
+    """Return (the --from path or None, an error message or None).
+
+    Checked before anything is done, so a bad argument never falls through to a
+    download or is passed over because a matching file is already in input/."""
     from_arg = None
-    for i, arg in enumerate(argv):
-        if arg == "--from":
-            from_arg = argv[i + 1] if i + 1 < len(argv) else ""
-        elif arg.startswith("--from="):
-            from_arg = arg.removeprefix("--from=")
-    return from_arg
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--from" or arg.startswith("--from="):
+            if from_arg is not None:
+                return None, "--from given more than once."
+            if arg == "--from":
+                from_arg = argv[i + 1] if i + 1 < len(argv) else ""
+                i += 1
+            else:
+                from_arg = arg.removeprefix("--from=")
+        else:
+            return None, f"Unknown argument {arg!r}; the only option is --from PATH."
+        i += 1
+    if from_arg is None:
+        return None, None
+    if not from_arg:
+        return None, "--from needs a path."
+    source = Path(from_arg)
+    if source.name not in (ZIP_NAME, FILE_NAME):
+        return None, (f"File name {source.name!r} is neither the pinned {ZIP_NAME!r} "
+                      f"nor the pinned {FILE_NAME!r}.\n{RECHECK}")
+    if not source.is_file():
+        return None, f"--from: no file at {source}."
+    return source, None
 
 
 def main(argv: list[str]) -> int:
+    source, error = parse_args(argv)
+    if error:
+        return fail(error)
+
     target = INPUT_DIR / FILE_NAME
     if target.exists():
         got = sha256_of(target)
         if got == SHA256:
             print(f"{target} already present; SHA-256 matched ({got}).")
+            if source is not None:
+                print(f"--from was not used: {source} was not read.")
             return 0
         # Move it aside so the pinned name in input/ only ever holds a verified file.
         aside = target.with_suffix(".mismatch.xlsx")
         target.replace(aside)
         return fail(f"{target} did not match the pin; moved aside to {aside.name}.",
                     f"  expected {SHA256}", f"  got      {got}", RECHECK)
-
-    from_arg = parse_from(argv)
-    if from_arg == "":
-        return fail("--from needs a path.")
-    source = Path(from_arg) if from_arg is not None else None
-    if source is not None and source.name not in (ZIP_NAME, FILE_NAME):
-        return fail(f"File name {source.name!r} is neither the pinned {ZIP_NAME!r} "
-                    f"nor the pinned {FILE_NAME!r}.", RECHECK)
 
     INPUT_DIR.mkdir(exist_ok=True)
     part_zip = INPUT_DIR / (ZIP_NAME + ".part")

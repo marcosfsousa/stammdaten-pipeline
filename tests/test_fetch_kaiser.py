@@ -216,6 +216,47 @@ def test_from_without_a_path_is_refused(env, capsys, argv):
     assert input_files(env) == []
 
 
+# --- arguments are checked before anything is done (PR #85 review)
+
+
+@pytest.mark.parametrize("argv", [["--form", "x.zip"], ["extra"], ["-f"]])
+def test_an_unknown_argument_is_refused_before_any_download(env, capsys, argv):
+    assert fetch_kaiser.main(argv) == 1
+    assert "Unknown argument" in capsys.readouterr().err
+    assert env.calls == []
+    assert input_files(env) == []
+
+
+def test_from_twice_is_refused(env, capsys):
+    assert fetch_kaiser.main(["--from", str(env.served), f"--from={env.served}"]) == 1
+    assert "--from given more than once." in capsys.readouterr().err
+    assert input_files(env) == []
+
+
+def test_from_a_path_that_does_not_exist_is_refused_with_a_message(env, capsys):
+    assert fetch_kaiser.main(["--from", str(env.src / fetch_kaiser.ZIP_NAME) + ".gone"]) == 1
+    missing = env.src / "gone" / fetch_kaiser.ZIP_NAME
+    assert fetch_kaiser.main(["--from", str(missing)]) == 1
+    assert f"--from: no file at {missing}." in capsys.readouterr().err
+    assert input_files(env) == []
+
+
+@pytest.mark.parametrize("argv", [["--from"], ["--from", "Kaiser.zip"], ["--form", "x"]])
+def test_a_bad_argument_is_refused_even_with_a_matching_file_present(env, argv):
+    env.input.mkdir()
+    (env.input / XLSX).write_bytes(PAYLOAD)
+    assert fetch_kaiser.main(argv) == 1
+    assert input_files(env) == [XLSX]
+
+
+def test_a_matching_file_present_is_kept_and_from_says_it_was_not_used(env, capsys):
+    env.input.mkdir()
+    (env.input / XLSX).write_bytes(PAYLOAD)
+    assert fetch_kaiser.main(["--from", str(env.served)]) == 0
+    assert "--from was not used" in capsys.readouterr().out
+    assert input_files(env) == [XLSX]
+
+
 # --- the pins (D24)
 
 
