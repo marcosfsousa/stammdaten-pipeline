@@ -282,6 +282,35 @@ def test_a_200_cut_off_by_the_token_limit_is_empty_even_when_its_json_fits(batch
     assert (event["outcome"], event["cause"], event["finish_reason"]) == ("empty", "length", "length")
 
 
+RECORDED_USAGE = {k: json.loads(recording("valid")["response"]["body"])["usage"][k]
+                  for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+
+
+# PR #89 review: a failed 200 still carries the tokens it spent; the length case is
+# where they decide the limit (D28 amendment of 13.11.2026)
+@pytest.mark.parametrize("content, finish_reason, error, cause", [
+    (None, "length", LLMEmpty, "length"),  # cut, JSON still fits
+    ("", "length", LLMEmpty, "length"),
+    ("", "stop", LLMEmpty, "stop"),
+    ("I can't help with that.", None, LLMSchemaViolation, "invalid_json"),
+    ('{"other": 1}', None, LLMSchemaViolation, "additionalProperties,required"),
+    (7, None, LLMHTTPError, "malformed_response"),
+])
+def test_a_failed_200_logs_the_usage_it_carried(batch_store, content, finish_reason, error, cause):
+    with pytest.raises(error) as caught:
+        call(batch_store, Replay(valid_with(content=content, finish_reason=finish_reason)))
+    assert caught.value.cause == cause
+    assert llm_events(batch_store)[0]["usage"] == RECORDED_USAGE
+
+
+@pytest.mark.parametrize("name, error", [("empty", LLMEmpty), ("http_error", LLMHTTPError), (VARIANT, LLMSchemaViolation)])
+def test_a_failure_with_no_choice_logs_no_usage(batch_store, name, error):
+    # Groq's error bodies carry no usage
+    with pytest.raises(error):
+        call(batch_store, Replay(response_of(name)), name)
+    assert llm_events(batch_store)[0]["usage"] is None
+
+
 def test_the_adapter_sends_the_pinned_token_limit(batch_store):
     transport = Replay(response_of("valid"))
     call(batch_store, transport)

@@ -103,11 +103,13 @@ class LLMError(Exception):
 
     outcome = ""
 
-    def __init__(self, cause: str | None, status: int | None = None, finish_reason: str | None = None):
+    def __init__(self, cause: str | None, status: int | None = None, finish_reason: str | None = None,
+                 usage: dict | None = None):
         super().__init__(f"{self.outcome}: {cause} (status {status})")
         self.cause = cause
         self.status = status
         self.finish_reason = finish_reason
+        self.usage = usage  # the tokens a 200 spent, failed or not (PR #89 review)
 
 
 class LLMSchemaViolation(LLMError):
@@ -158,7 +160,7 @@ class GroqLLM:
             result, finish_reason, usage = _interpret(response, schema)
         except LLMError as failure:
             self._log(event, failure.outcome, status=status, cause=failure.cause,
-                      finish_reason=failure.finish_reason)
+                      finish_reason=failure.finish_reason, usage=failure.usage)
             raise
         except Exception as error:
             failure = LLMHTTPError(type(error).__name__, status)
@@ -191,25 +193,27 @@ def _interpret(response: HttpResponse, schema: dict) -> tuple[dict, str | None, 
                 raise LLMSchemaViolation(code, response.status)
             raise LLMEmpty(code, response.status)
         raise LLMHTTPError(code, response.status)
+    # usage is bookkeeping: an unreadable one doesn't make a valid answer invalid, and a
+    # failed 200 logs it too, since a cut answer's tokens decide the limit (D28, 13.11.2026)
+    raw_usage = body.get("usage") if isinstance(body, dict) else None
+    raw_usage = raw_usage if isinstance(raw_usage, dict) else {}
+    usage = {key: raw_usage.get(key) for key in USAGE_KEYS}
     try:
         choice = body["choices"][0]
         content = choice["message"]["content"]
         finish_reason = choice.get("finish_reason")
     except (KeyError, IndexError, TypeError):
-        raise LLMHTTPError("malformed_response", response.status) from None
+        raise LLMHTTPError("malformed_response", response.status, usage=usage) from None
     if content is not None and not isinstance(content, str):
-        raise LLMHTTPError("malformed_response", response.status, finish_reason)
+        raise LLMHTTPError("malformed_response", response.status, finish_reason, usage)
     # an answer the token limit cut is never passed on, even when its JSON fits (D28, 13.11.2026)
     if not content or finish_reason == "length":
-        raise LLMEmpty(finish_reason, response.status, finish_reason)
+        raise LLMEmpty(finish_reason, response.status, finish_reason, usage)
     try:
         result = json.loads(content)
     except ValueError:
-        raise LLMSchemaViolation("invalid_json", response.status, finish_reason) from None
+        raise LLMSchemaViolation("invalid_json", response.status, finish_reason, usage) from None
     keywords = sorted({error.validator for error in jsonschema.Draft202012Validator(schema).iter_errors(result)})
     if keywords:
-        raise LLMSchemaViolation(",".join(keywords), response.status, finish_reason)
-    # usage is bookkeeping: an unreadable one doesn't make a valid answer invalid
-    usage = body.get("usage")
-    usage = usage if isinstance(usage, dict) else {}
-    return result, finish_reason, {key: usage.get(key) for key in USAGE_KEYS}
+        raise LLMSchemaViolation(",".join(keywords), response.status, finish_reason, usage)
+    return result, finish_reason, usage
