@@ -4,5 +4,5 @@
 # tests/fixtures/identifier_literals.toml; tests hold all three equal.
 file = "Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx"
 sha256 = "719cad9ae3e9b8407c3721ae35215bda99ce774bfb728ac6a647fe422794cf59"
-checked_by = ""   # filled in #61 by whoever types the ground truth
-checked_on = ""   # DD.MM.YYYY
+checked_by = "Marcos"   # filled in #61 by whoever types the ground truth
+checked_on = "13.11.2026"   # DD.MM.YYYY
