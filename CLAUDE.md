@@ -157,9 +157,23 @@ Weeks 3–4, seventh sitting (12.11.2026). #60 is done (PR #85), in 0.5 h agains
 - **Tests:** `tests/test_fetch_kaiser.py`, 36 tests with no network. 24 deliberate breaks, all caught. 1,042 tests pass with V0926, B and Kaiser present.
 - **Left as is:** `fetch_v0926.py` has the same argument gaps (a chore if wanted). A second mismatching file overwrites `.mismatch.xlsx` in both scripts.
 
+Weeks 3–4, eighth sitting (13.11.2026). #61 is done (PR #87), in 1.25 h against its 1 session.
+- **Kaiser's ground truth:** `src/stammdaten/eval/ground_truth/kaiser_2026-07-01.csv`, exactly 30 rows that the author picked in Excel and copied from the pinned file under D35. `checked_by` and `checked_on` are now filled in its `.source.toml`.
+  - Manufacturer and manufacturer part number are empty, the unit is `ST`, and the weight unit is `G` or `KG`. Weights have exactly 3 decimals in the source's unit.
+  - The columns follow the sheet's order (A, E, M, AB, AC), so a row's visible cells copy in one go. The eval reads columns by name.
+  - None of D35's 26 rejected rows is in it.
+- **Lessons from A (#5) applied:** values were copied, not typed (every Kaiser cell needed is text). The menus are in English, since the author's Excel is English. A committed format check replaced the throwaway script, and row criteria use filters only. The README's Kaiser section has the copy steps and 8 criteria.
+- **`tests/test_ground_truth_files.py`** checks every ground-truth CSV against its Supplier's rules (D20, D35) and names the line and rule of each problem. It computes the GTIN check digit itself, not through `validate.py`. A's CSV passed it unchanged.
+  - The local-only test `test_kaiser_rows_avoid_the_rows_d35_rejects` checks only the choice of rows: each article number is on exactly one row of the file, and that row's `Preis` is a number. It never reports a value from the file.
+  - D16's list of tests that depend on where they run now has five that CI skips (four for V0926, one for Kaiser).
+- **What the file doesn't hold:** no weight without a decimal point, and none with more than 2 decimals. So Kaiser's ground truth doesn't exercise rounding half up; A's does.
+- **First check on the 30 rows:** one `auf Anfrage` row, 26 unpadded weights and no final newline. The author fixed all of them.
+- **Tests:** 1,081 pass locally with V0926, B and Kaiser present. CI: 1,076 passed, 5 skipped.
+- **Review:** 3 nits left as is (a float article number would read as "not in the file"; the workbook is not closed; the pin is read at import).
+
 **Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
 - Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity and #71 regression tests for the `failed` close (rule 5) are done.
-- Kaiser: #58 reader rename, #59 Exporter unit tables (D34) and #60 fetch and pins are done. **#61 ground truth (`human`) is next**: the agent supplies an empty template and row criteria, never a row or a value (D18), the author types about 30 rows under D35, avoiding the 24 duplicated and 2 `auf Anfrage` rows, and the agent format-checks them before commit. Then #62 Kaiser in the eval.
+- Kaiser: #58 reader rename, #59 Exporter unit tables (D34), #60 fetch and pins and #61 ground truth are done. **#62 Kaiser in the eval is next.** It is the first test that takes a bracketed header (`Palette Menge [Z]`) through propose, confirm and the run (PR #76 review). It also has to rule which column fills Kaiser's `name`, which D35 leaves open (`Pro Name` was used in #59's scratch anchor).
 - Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
 - #65 schema drift detection (its blocker, #58, is closed).
 - Log report: #66 provenance fixes, #67 the report.
