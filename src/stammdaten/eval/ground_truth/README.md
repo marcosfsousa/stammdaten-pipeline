@@ -94,7 +94,9 @@ Exactly 30 rows. The criteria name columns and conditions only; which rows meet 
 3. **Weights in `KG`:** at least 3 (filter AC on `KG`; D35 counts 52).
 4. **Empty weights:** at least 2 (filter AC on *(Blanks)*; D35 counts 36).
 5. **Weights to pad:** at least one each with no decimal point (*Text Filters → Does Not Contain…* `.`; this also lists the empty cells, so skip those), one decimal (*Custom Filter… → equals* `*.?`) and two decimals (`*.??`).
+   *Found for #61 (13.11.2026):* the file has no weight without a decimal point. 5,136 weights have two decimals, 1 has one (it is in the ground truth), 2 have a decimal comma (the `auf Anfrage` rows) and 36 are empty.
 6. **Weights to round:** at least 2 with 4 or more decimals (*equals* `*.????*`), ideally one with a 5 in the fourth decimal (`*.???5*`), so that rounding half up is exercised.
+   *Found for #61:* no weight in the file has more than two decimals, so this criterion was skipped. Kaiser's ground truth doesn't exercise rounding; A's does.
 7. **GTIN prefixes:** the file covers several brands of the group, so GTINs start with different company prefixes. Sort on column M and pick rows from at least 3 different leading 7-digit groups.
 8. **Avoid the 26 rows D35 rejects:**
    - **24 rows with a duplicated article number** (12 pairs on adjacent rows). Select column A, then *Home → Conditional Formatting → Highlight Cells Rules → Duplicate Values…*, and skip every highlighted row.
