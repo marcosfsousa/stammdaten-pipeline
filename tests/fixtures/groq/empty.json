@@ -1,7 +1,7 @@
 {
   "case": "empty",
   "model": "openai/gpt-oss-20b",
-  "recorded_at": "2026-10-27T14:01:35+00:00",
+  "recorded_at": "2026-11-13T15:29:57+00:00",
   "request": {
     "sha256": "b1e873a3c4fff42d31caa8a471923194d401647c489ba3b3361af60f1277a1f8",
     "body": {
@@ -74,7 +74,7 @@
     "status": 400,
     "headers": {
       "Content-Type": "application/json",
-      "x-request-id": "req_01m5ytn6s3enetd1jtmht4eqef"
+      "x-request-id": "req_01m7arf837e31917f2en6zcpzh"
     },
     "body": "{\"error\":{\"message\":\"Failed to validate JSON. Please adjust your prompt. See 'failed_generation' for more details.\",\"type\":\"invalid_request_error\",\"code\":\"json_validate_failed\",\"failed_generation\":\"\"}}\n"
   }

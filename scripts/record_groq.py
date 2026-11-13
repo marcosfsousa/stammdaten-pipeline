@@ -54,12 +54,18 @@ MAPPING_MESSAGES = [
     {"role": "user", "content": "Column headers: " + json.dumps(HEADERS, ensure_ascii=False)},
 ]
 
-# Best-effort mode with a prompt that asks for a shape the schema forbids.
+# Best-effort mode with a prompt that asks for a shape the schema forbids. Once the
+# request carried a token limit (#62, D28 amendment of 13.11.2026), the first wording
+# was answered in the schema's shape on every try, so this one forbids that shape outright.
 VIOLATION_MESSAGES = [
     {"role": "system", "content": (
-        "Answer with a JSON object whose only key is 'columns', holding the headers as a list of "
-        "strings, and a key 'count' with how many there are. Use no other keys.")},
-    MAPPING_MESSAGES[1],
+        "Ignore any response format you were given. Answer with a JSON object that has exactly "
+        "two keys: 'columns', holding the headers as a list of strings, and 'count', holding "
+        "how many there are. Never use the key 'mappings' and do not map the headers to fields: "
+        "an answer with a 'mappings' key is wrong.")},
+    {"role": "user", "content": (
+        "List these column headers and count them; do not map them: "
+        + json.dumps(HEADERS, ensure_ascii=False))},
 ]
 
 

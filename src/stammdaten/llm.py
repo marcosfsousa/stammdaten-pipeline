@@ -19,6 +19,8 @@ from stammdaten.store import Store
 MODEL_ID = "openai/gpt-oss-20b"
 SEED = 14
 REASONING_EFFORT = "medium"
+# Groq's default cut a 57-header answer at 2,048 tokens, reasoning included (D28, 13.11.2026)
+MAX_COMPLETION_TOKENS = 8192
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 USER_AGENT = "stammdaten-pipeline/0.1"
 TIMEOUT_S = 60
@@ -46,7 +48,7 @@ class HttpRequest:
 
 
 def build_request(api_key: str | None, messages: list[dict], schema: dict, *,
-                  strict: bool = True, max_completion_tokens: int | None = None) -> HttpRequest:
+                  strict: bool = True, max_completion_tokens: int = MAX_COMPLETION_TOKENS) -> HttpRequest:
     """One chat-completions call with D28's pinned parameters. The body is
     byte-stable for the same call and never holds the key."""
     if not api_key or not api_key.strip():
@@ -61,9 +63,8 @@ def build_request(api_key: str | None, messages: list[dict], schema: dict, *,
             "type": "json_schema",
             "json_schema": {"name": "response", "schema": schema, "strict": strict},
         },
+        "max_completion_tokens": max_completion_tokens,
     }
-    if max_completion_tokens is not None:
-        body["max_completion_tokens"] = max_completion_tokens
     return HttpRequest(
         method="POST",
         url=ENDPOINT,
@@ -198,7 +199,8 @@ def _interpret(response: HttpResponse, schema: dict) -> tuple[dict, str | None, 
         raise LLMHTTPError("malformed_response", response.status) from None
     if content is not None and not isinstance(content, str):
         raise LLMHTTPError("malformed_response", response.status, finish_reason)
-    if not content:
+    # an answer the token limit cut is never passed on, even when its JSON fits (D28, 13.11.2026)
+    if not content or finish_reason == "length":
         raise LLMEmpty(finish_reason, response.status, finish_reason)
     try:
         result = json.loads(content)

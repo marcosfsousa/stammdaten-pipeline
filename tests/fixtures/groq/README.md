@@ -15,7 +15,7 @@ Each file keeps the request body and its SHA-256, the response status, the `cont
 
 ## Re-recording
 
-Re-record all four whenever `MODEL_ID` in `src/stammdaten/llm.py` changes; a test fails until the recordings name the new pin. Re-record a single case when its prompt or schema changes.
+Re-record all four whenever `MODEL_ID` in `src/stammdaten/llm.py` changes; a test fails until the recordings name the new pin. Re-record a single case when its prompt or schema changes, and all of them when a call parameter in `build_request` changes (e.g. the completion-token limit, D28 amendment of 13.11.2026); `test_each_recorded_request_is_what_the_builder_sends_today` fails until they are.
 
 1. Put the key in `.env` at the repo root (`GROQ_API_KEY=...`; the file is gitignored), or set `GROQ_API_KEY` in the shell.
 2. Run `python scripts/record_groq.py`, or `python scripts/record_groq.py --only <case>`.

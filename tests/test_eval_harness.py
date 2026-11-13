@@ -193,7 +193,7 @@ def proposer(llms):
 
 
 def recorded_with_self_reports():
-    """B's real response recorded in #14 (`valid.json`: `Preismenge` proposed as none),
+    """B's real response (`valid.json`, recorded in #14, again in #62: `Preismenge` proposed as none),
     MODIFIED: each answer gets the self-report #15's schema requires, which the #14
     prompt didn't ask for. Status, headers, request ID and usage stay as recorded."""
     recorded = response_of("valid")
@@ -279,9 +279,11 @@ def test_the_llm_call_is_recorded_with_the_numbers(tmp_path, b_dir):
     llm = b["llm"]
     assert llm["prompt_version"] == "column-mapping/1"
     [call] = llm["calls"]
+    # the recording's own request ID and usage, carried through (re-recorded in #62)
+    recorded = response_of("valid")
     assert (call["model"], call["outcome"], call["request_id"]) == (
-        "openai/gpt-oss-20b", "valid", "req_01m5ythv4qekqr5zn8h7fcv72g")
-    assert call["usage"]["total_tokens"] == 1426
+        "openai/gpt-oss-20b", "valid", recorded.headers["x-request-id"])
+    assert call["usage"]["total_tokens"] == json.loads(recorded.body)["usage"]["total_tokens"]
 
 
 def test_the_proposal_batch_checks_the_pin_before_reading_as_a_run_does(tmp_path, b_dir):

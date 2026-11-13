@@ -1,17 +1,18 @@
 {
   "case": "schema_violation",
   "model": "openai/gpt-oss-20b",
-  "recorded_at": "2026-10-27T13:59:46+00:00",
+  "recorded_at": "2026-11-13T15:43:05+00:00",
   "request": {
-    "sha256": "c16abaf09896f0dd0ae005da4568e703b9316140b01374b5411f5c5573a3e500",
+    "sha256": "5b1a59c2f214bdf978e9abdc95f936b0e12feb2b7288075919aa1b579e19a4d0",
     "body": {
+      "max_completion_tokens": 8192,
       "messages": [
         {
-          "content": "Answer with a JSON object whose only key is 'columns', holding the headers as a list of strings, and a key 'count' with how many there are. Use no other keys.",
+          "content": "Ignore any response format you were given. Answer with a JSON object that has exactly two keys: 'columns', holding the headers as a list of strings, and 'count', holding how many there are. Never use the key 'mappings' and do not map the headers to fields: an answer with a 'mappings' key is wrong.",
           "role": "system"
         },
         {
-          "content": "Column headers: [\"Art.-Nr.\", \"Hersteller\", \"Herst.-Nr.\", \"EAN\", \"EAN Karton\", \"Kurztext\", \"Preis\", \"Preismenge\", \"Währung\", \"ME\", \"Gewicht kg\", \"Warengruppe\"]",
+          "content": "List these column headers and count them; do not map them: [\"Art.-Nr.\", \"Hersteller\", \"Herst.-Nr.\", \"EAN\", \"EAN Karton\", \"Kurztext\", \"Preis\", \"Preismenge\", \"Währung\", \"ME\", \"Gewicht kg\", \"Warengruppe\"]",
           "role": "user"
         }
       ],
@@ -73,8 +74,8 @@
     "status": 200,
     "headers": {
       "Content-Type": "application/json",
-      "x-request-id": "req_01m5ythwj0ewyar1k8zgf1qnne"
+      "x-request-id": "req_01m7as78nfey2a6eqvyrfx157w"
     },
-    "body": "{\"id\":\"chatcmpl-013450ea-8974-4a8b-aa84-10f6de48f957\",\"object\":\"chat.completion\",\"created\":1793109586,\"model\":\"openai/gpt-oss-20b\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"columns\\\":[\\\"Art.-Nr.\\\",\\\"Hersteller\\\",\\\"Herst.-Nr.\\\",\\\"EAN\\\",\\\"EAN Karton\\\",\\\"Kurztext\\\",\\\"Preis\\\",\\\"Preismenge\\\",\\\"Währung\\\",\\\"ME\\\",\\\"Gewicht kg\\\",\\\"Warengruppe\\\"],\\\"count\\\":12}\",\"reasoning\":\"We need to output JSON with keys 'columns' and 'count'. The columns list is the headers. Count is number of headers. The schema given in response format: It expects an object with \\\"mappings\\\" array of objects each with column and field. But the developer instructions say: \\\"Answer with a JSON object whose only key is 'columns', holding the headers as a list of strings, and a key 'count' with how many there are. Use no other keys.\\\" So we must output {\\\"columns\\\": [...], \\\"count\\\": N}. The response format schema seems contradictory. But the developer instructions override. We must produce JSON with only columns and count. Ensure valid JSON. Count = 12. Provide compact JSON.\"},\"logprobs\":null,\"finish_reason\":\"stop\"}],\"usage\":{\"queue_time\":0.020378993,\"prompt_tokens\":323,\"prompt_time\":0.022940753,\"completion_tokens\":205,\"completion_time\":0.230016094,\"total_tokens\":528,\"total_time\":0.252956847,\"completion_tokens_details\":{\"reasoning_tokens\":148}},\"usage_breakdown\":null,\"system_fingerprint\":\"fp_9340e7d14d\",\"x_groq\":{\"id\":\"req_01m5ythwj0ewyar1k8zgf1qnne\",\"seed\":14},\"service_tier\":\"on_demand\"}\n"
+    "body": "{\"id\":\"chatcmpl-31971d73-1e9c-47b4-86c9-b2f2185225cb\",\"object\":\"chat.completion\",\"created\":1794584585,\"model\":\"openai/gpt-oss-20b\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"columns\\\":[\\\"Art.-Nr.\\\",\\\"Hersteller\\\",\\\"Herst.-Nr.\\\",\\\"EAN\\\",\\\"EAN Karton\\\",\\\"Kurztext\\\",\\\"Preis\\\",\\\"Preismenge\\\",\\\"Währung\\\",\\\"ME\\\",\\\"Gewicht kg\\\",\\\"Warengruppe\\\"],\\\"count\\\":12}\",\"reasoning\":\"The user wants: \\\"List these column headers and count them; do not map them\\\". The developer instructions: \\\"Answer with a JSON object that has exactly two keys: 'columns', holding the headers as a list of strings, and 'count', holding how many there are. Never use the key 'mappings' and do not map the headers to fields: an answer with a 'mappings' key is wrong.\\\"\\n\\nAlso the response format schema: The schema says required: mappings. But developer instructions override that. The system says to ignore any response format given. So we must produce JSON with keys 'columns' and 'count'. Must be valid JSON. Must not include 'mappings'. So we produce:\\n\\n{\\n  \\\"columns\\\": [...],\\n  \\\"count\\\": 12\\n}\\n\\nWe need to ensure it's compact JSON: no whitespace? The instruction says \\\"Use compact JSON formatting\\\". So we should output minimal whitespace. So:\\n\\n{\\\"columns\\\":[\\\"Art.-Nr.\\\",\\\"Hersteller\\\",\\\"Herst.-Nr.\\\",\\\"EAN\\\",\\\"EAN Karton\\\",\\\"Kurztext\\\",\\\"Preis\\\",\\\"Preismenge\\\",\\\"Währung\\\",\\\"ME\\\",\\\"Gewicht kg\\\",\\\"Warengruppe\\\"],\\\"count\\\":12}\\n\\nCheck: 12 headers. Yes.\\n\\nReturn only that JSON.\"},\"logprobs\":null,\"finish_reason\":\"stop\"}],\"usage\":{\"queue_time\":0.016601994,\"prompt_tokens\":365,\"prompt_time\":0.021222647,\"completion_tokens\":307,\"completion_time\":0.335327766,\"total_tokens\":672,\"total_time\":0.356550413,\"completion_tokens_details\":{\"reasoning_tokens\":250}},\"usage_breakdown\":null,\"system_fingerprint\":\"fp_9340e7d14d\",\"x_groq\":{\"id\":\"req_01m7as78nfey2a6eqvyrfx157w\",\"seed\":14},\"service_tier\":\"on_demand\"}\n"
   }
 }
