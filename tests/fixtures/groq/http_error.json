@@ -1,10 +1,11 @@
 {
   "case": "http_error",
   "model": "openai/gpt-oss-20b",
-  "recorded_at": "2026-10-27T13:59:46+00:00",
+  "recorded_at": "2026-11-13T15:29:57+00:00",
   "request": {
-    "sha256": "bfa52c894bdca87543090dbf15e95f50c76ce26e0467a7c8911b5dca06b04659",
+    "sha256": "df6e600f4a35b1e5e1d40bd70f7d69ac84914feab0c15671083c7d371c73d078",
     "body": {
+      "max_completion_tokens": 8192,
       "messages": [
         {
           "content": "You map the column headers of a supplier's price list to the fields of an article record. Fields: supplier_article_number, manufacturer_part_number, gtin, manufacturer, name, net_purchase_price, currency, unit, weight, weight_unit. Use 'none' for a column that fits no field.",
@@ -73,7 +74,7 @@
     "status": 401,
     "headers": {
       "Content-Type": "application/json",
-      "x-request-id": "req_01m5ythx03eqht1eaw91fq235h"
+      "x-request-id": "req_01m7arf86neg589hbqp2cyjyaa"
     },
     "body": "{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}\n"
   }

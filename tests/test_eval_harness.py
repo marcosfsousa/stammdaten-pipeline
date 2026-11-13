@@ -7,6 +7,8 @@ Groq response recorded in #14, replayed with self-reports added; nothing is sent
 import csv
 import hashlib
 import json
+import tomllib
+from collections import Counter
 from pathlib import Path
 
 import openpyxl
@@ -18,8 +20,9 @@ from stammdaten.eval.__main__ import main as eval_main
 from stammdaten.eval.harness import Supplier
 from stammdaten.eval.metrics import assignments
 from stammdaten.llm import GroqLLM, HttpResponse
-from stammdaten.mapping import NONE, load_mapping_file
+from stammdaten.mapping import NONE, Column, Missing, load_mapping_file
 from stammdaten.propose import ProposalRefused, propose_mapping
+from stammdaten.reader import read_xlsx
 from stammdaten.store import Store
 
 from test_llm import Replay, response_of
@@ -193,7 +196,7 @@ def proposer(llms):
 
 
 def recorded_with_self_reports():
-    """B's real response recorded in #14 (`valid.json`: `Preismenge` proposed as none),
+    """B's real response (`valid.json`, recorded in #14, again in #62: `Preismenge` proposed as none),
     MODIFIED: each answer gets the self-report #15's schema requires, which the #14
     prompt didn't ask for. Status, headers, request ID and usage stay as recorded."""
     recorded = response_of("valid")
@@ -279,9 +282,11 @@ def test_the_llm_call_is_recorded_with_the_numbers(tmp_path, b_dir):
     llm = b["llm"]
     assert llm["prompt_version"] == "column-mapping/1"
     [call] = llm["calls"]
+    # the recording's own request ID and usage, carried through (re-recorded in #62)
+    recorded = response_of("valid")
     assert (call["model"], call["outcome"], call["request_id"]) == (
-        "openai/gpt-oss-20b", "valid", "req_01m5ythv4qekqr5zn8h7fcv72g")
-    assert call["usage"]["total_tokens"] == 1426
+        "openai/gpt-oss-20b", "valid", recorded.headers["x-request-id"])
+    assert call["usage"]["total_tokens"] == json.loads(recorded.body)["usage"]["total_tokens"]
 
 
 def test_the_proposal_batch_checks_the_pin_before_reading_as_a_run_does(tmp_path, b_dir):
@@ -576,3 +581,76 @@ def test_a_bad_input_file_fails_its_supplier_and_the_next_one_still_runs(tmp_pat
     b, wago = report["suppliers"]
     assert b["status"].startswith("refused (") and not b["passed"]
     assert (wago["status"], wago["passed"]) == ("ran", True)
+
+
+# --- Kaiser (#62, D35) ---------------------------------------------------------
+
+KAISER_PIN = ROOT / "src/stammdaten/eval/ground_truth/kaiser_2026-07-01.source.toml"
+KAISER_TOML = ROOT / "src/stammdaten/suppliers/kaiser_2026-07-01.toml"
+KAISER_TRUTH = ROOT / "src/stammdaten/eval/ground_truth/kaiser_2026-07-01.csv"
+KAISER_FILE = ROOT / "input" / tomllib.loads(KAISER_PIN.read_text(encoding="utf-8"))["file"]
+needs_kaiser = pytest.mark.skipif(not KAISER_FILE.exists(), reason="Kaiser's file not in input/")
+
+
+def kaiser_supplier():
+    [kaiser] = [s for s in harness.SUPPLIERS if s.name == "Kaiser"]
+    return kaiser
+
+
+def test_the_suppliers_are_wago_b_and_kaiser():
+    # both eval commands evaluate harness.SUPPLIERS (tests above), so both run Kaiser
+    assert [s.name for s in harness.SUPPLIERS] == ["WAGO", "B", "Kaiser"]
+
+
+def test_the_registered_kaiser_is_read_from_input():
+    kaiser = kaiser_supplier()
+    assert kaiser.input == ROOT / "input/Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx" == KAISER_FILE
+    assert (kaiser.pin, kaiser.mapping, kaiser.ground_truth) == (KAISER_PIN, KAISER_TOML, KAISER_TRUTH)
+    # D35's Rejections are checked by count, not row by row (ruled by the author, 13.11.2026)
+    assert kaiser.expected_rejections is None
+    assert "scripts/fetch_kaiser.py" in kaiser.fetch
+
+
+def test_kaiser_s_truth_file_follows_d35():
+    mapping, by, on = load_mapping_file(KAISER_TOML)
+    assert (mapping.supplier, by, on) == ("Kaiser", "Marcos", "2026-11-13")
+    assert len(mapping.headers) == 57 and {"Palette Menge [Z]", "Palette Menge [BE]"} <= set(mapping.headers)
+    assert isinstance(mapping.fields["manufacturer"], Missing)
+    assert isinstance(mapping.fields["manufacturer_part_number"], Missing)
+    assert mapping.fields["name"] == Column("Pro Name")  # D35 note, 13.11.2026
+    assert mapping.fields["net_purchase_price"] == Column("Preis", per="Preismengeneinheit")
+
+
+@needs_kaiser
+def test_kaiser_s_truth_file_holds_the_headers_as_read(store):
+    # the truth file is a copy (D32); its headers must be the reader's, renames included (D34)
+    batch_id = store.open_batch("tester")
+    read_xlsx(KAISER_FILE, store)
+    [read] = [e.payload for e in store.stage_events() if e.batch_id == batch_id and e.stage == "read"]
+    assert list(load_mapping_file(KAISER_TOML)[0].headers) == read["headers"]
+    assert [r["header"] for r in read["renamed"]] == ["Palette Menge [Z]", "Palette Menge [BE]"]
+
+
+@needs_kaiser
+@pytest.mark.parametrize("llm_step", [False, True])
+def test_kaiser_reproduces_d35_s_forecast(tmp_path, llm_step):
+    # with the LLM step, the bracketed headers go through propose, confirm and the run (PR #76 review)
+    propose = proposer({"Kaiser": lambda store: FakeLLM(truth_answer(KAISER_TOML))}) if llm_step else None
+    [kaiser] = evaluate(tmp_path, [kaiser_supplier()], propose=propose)["suppliers"]
+    assert (kaiser["status"], kaiser["passed"]) == ("ran", True)
+    assert kaiser["counts"] == {"read": 5175, "accepted": 5149, "rejected": 26, "held": 0, "written": 5149,
+                                "rejected_at_export": 0}
+    ids = kaiser["identifier_exact_match"]
+    assert (ids["matched"], ids["total"], ids["misses"]) == (30, 30, [])  # a row matches when all 3 identifiers do
+    assert kaiser["mapping_accuracy"]["rate"] == 1.0
+    fields = {line: m for line, m in kaiser["field_accuracy"].items() if line != "no_output"}
+    assert all(m["matched"] == m["total"] for m in fields.values()), fields
+    assert sum(m["total"] for m in fields.values()) == 30 * 6  # every ground-truth value but the key
+    assert kaiser["field_accuracy"]["no_output"] == []
+    store = Store.open(tmp_path / "eval" / "stammdaten.sqlite")
+    events = [e for e in store.stage_events() if e.batch_id == kaiser["batch_id"]]
+    assert Counter((e.payload["field"], e.payload["rule"]) for e in events if e.stage == "reject") == {
+        ("supplier_article_number", "identifier.duplicate"): 24, ("net_purchase_price", "price.unreadable"): 2}
+    assert Counter(e.payload["rule"] for e in events if e.stage == "export_warning") == {
+        "weight.empty_becomes_zero": 36}
+    store.conn.close()
