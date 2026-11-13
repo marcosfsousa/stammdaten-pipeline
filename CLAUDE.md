@@ -247,6 +247,7 @@ Status of the spec's open questions [OQ1–14]:
 ## Working rules
 
 - **No client data, ever (D17).** Client work runs in a separate clone. Nothing from a client file — value, header, sheet or supplier name — enters code, tests, commits, issues or docs here.
+- **Prospect and client name check.** Run `bash ../.config/name-check/check.sh` from the repo root; the script and its name list live outside the clone. Never read the list aloud, copy it, or put anything from it in the repo or on GitHub. Report the counts it prints. A source can be called clean only if the last line is `PASS`. On `FAIL`, name the source with hits and stop.
 - **No manufacturer file, and no excerpt of one, is committed (D9, D16).** Fetched files go in `input/`, run output in `out/`; both are gitignored. Only the values D16 lists under "Committed data" are committed.
 - **Tests (D16):** strict TDD on the critical path — a bug there could change a value in the Ameise CSV, a log record or an eval number. LLM output quality is measured in `eval/`, never tested.
 - **Ground truth for A (D18):** the author types every value from V0926; the agent supplies an empty template and selection criteria, never a row or a value.
