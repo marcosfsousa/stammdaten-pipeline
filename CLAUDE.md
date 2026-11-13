@@ -171,10 +171,33 @@ Weeks 3–4, eighth sitting (13.11.2026). #61 is done (PR #87), in 1.25 h agains
 - **Tests:** 1,081 pass locally with V0926, B and Kaiser present. CI: 1,076 passed, 5 skipped.
 - **Review:** 3 nits left as is (a float article number would read as "not in the file"; the workbook is not closed; the pin is read at import).
 
+Weeks 3–4, ninth sitting (13.11.2026). #62 is done (PR #89), in 1.5 h against its 1 session. Kaiser runs end to end and the eval scores it next to A and B.
+- **The adapter (D28 amendment of 13.11.2026):**
+  - **What went wrong:** Kaiser's first proposal (57 headers, batch `20261113-145853-c5cf`) was cut at exactly 2,048 completion tokens, which is taken to be Groq's default (UNCONFIRMED in its docs). It came back as a 200 whose JSON still fit the schema and was logged as `valid`. `propose` refused it because 3 headers were missing.
+  - **The fix:** every call now sends `max_completion_tokens` 8,192 (`MAX_COMPLETION_TOKENS` in `llm.py`; the `empty` recording still asks for 16). A 200 with `finish_reason` `length` is refused as `LLMEmpty`, cause `length`, even when its JSON fits.
+  - **Usage on failures:** every failed 200 logs the usage its response carried, and only Groq's error bodies log `null` (PR #89 review).
+  - **Recordings:** all five were re-recorded by the author. Under the limit, the old schema-violation prompt was answered in the schema's shape on every try, so `VIOLATION_MESSAGES` now forbids that shape outright. The harness test reads the recording's request ID and usage instead of literals.
+- **Kaiser's mapping:**
+  - **The author's proposal** (batch `20261113-160008-d4bd`, 1,950 completion tokens) was all 57 right. The author confirmed it as version 1 with no correction (batch `20261113-160443-d321`).
+  - **The run** `20261113-160628-729d` gave D35's forecast: 5,175 read, 5,149 accepted, 26 rejected (24 `identifier.duplicate`, 2 `price.unreadable`), 0 held, 0 rejected at export, 36 `weight.empty_becomes_zero` warnings.
+  - **D35 note:** `name` is filled from `Pro Name`, and `Zusatz 1` and `Zusatz 2` feed no field (a mapping can't join columns). The Rejections are checked by count in a local-only test, and the eval reports them as not measured.
+- **The eval:**
+  - **Kaiser's entry:** `src/stammdaten/suppliers/kaiser_2026-07-01.toml` is the mapping truth, a copy of the author's version 1 with the headers copied by script. It is checked against the stored mapping, the proposal's `read` event and a fresh read. `harness.SUPPLIERS` now holds WAGO, B and Kaiser, with no `expected_rejections` for Kaiser.
+  - **Tests:** 6 Kaiser tests in `test_eval_harness.py`, of which 3 are local-only. The forecast test takes `Palette Menge [Z]`/`[BE]` through propose, confirm and run, which closes the PR #76 follow-up. D16 now lists eight tests that CI skips.
+- **The first real eval with Kaiser** (commit `2bc767f`, `out/eval/20261113-173224`, in `docs/eval-baseline.md`) passed:
+  - Identifiers 31/31, 366/366 and 30/30.
+  - Kaiser's mapping 57/57, identical to the author's proposal.
+  - B unchanged.
+  - A's mapping 14/21, against 15/21 on 29.10. Five wrong proposals repeat, one is now right, and two are newly wrong (`Listenpreis pro Preiseinheit` → `net_purchase_price.per`, `Kupfergewicht` → `weight`). These are two samples under different requests (the limit), not a trend.
+- **Tests:** 1,099 pass locally with V0926, B and Kaiser present. CI: 1,091 passed, 8 skipped.
+- **Line endings:** every text file is LF, and nothing normalises a CRLF on commit (no `.gitattributes` rule, `core.autocrlf` false). Python's `write_text` on Windows writes CRLF. In this shell `grep -c $'\r'` miscounts, so count `b"\r\n"` in bytes.
+
 **Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
 - Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity and #71 regression tests for the `failed` close (rule 5) are done.
-- Kaiser: #58 reader rename, #59 Exporter unit tables (D34), #60 fetch and pins and #61 ground truth are done. **#62 Kaiser in the eval is next.** It is the first test that takes a bracketed header (`Palette Menge [Z]`) through propose, confirm and the run (PR #76 review). It also has to rule which column fills Kaiser's `name`, which D35 leaves open (`Pro Name` was used in #59's scratch anchor).
-- Repeated proposals: #63 seed parameter and seed check, #64 header-order repeats (A and B only if Kaiser is cut).
+- Kaiser: #58 reader rename, #59 Exporter unit tables (D34), #60 fetch and pins, #61 ground truth and #62 Kaiser in the eval are done.
+- Repeated proposals: **#63 seed parameter and seed check is next**, then #64 header-order repeats, with A, B and Kaiser. For #63:
+  - Its "request bytes unchanged at seed 14" now includes `max_completion_tokens` 8,192.
+  - Nothing has yet measured whether one request sent twice gives the same answer. A's two samples (29.10, 13.11) differed, but under different requests. How #63's pair of calls separates a seed effect from that variation is open.
 - #65 schema drift detection (its blocker, #58, is closed).
 - Log report: #66 provenance fixes, #67 the report.
 - #68 demo walkthrough.
