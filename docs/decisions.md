@@ -158,9 +158,9 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
   - **Redefined names fail CI.** CI runs Ruff F811, at a pinned version, over `src/`, `tests/` and `scripts/` before pytest. No F811 finding is ignored. A fixture shared between test files lives in `tests/conftest.py`, never imported from another test file, because an imported fixture is an F811 false positive.
   - **Skips and xfails are visible.** pytest prints the reason for every skipped and every xfailed test (`-rsx`), in CI and locally.
   - **xfail is strict.** An xfail test that passes fails the run.
-- **Tests that depend on where they run.** CI skips the five that need V0926 or Kaiser's file and runs the other three, which have a checkout, git, `/bin/sh` and `python` there. *(Kaiser's test added 13.11.2026, #61.)*
+- **Tests that depend on where they run.** CI skips the eight that need V0926 or Kaiser's file and runs the other three, which have a checkout, git, `/bin/sh` and `python` there. *(Kaiser's test added 13.11.2026, #61; three more the same day, #62.)*
   - Need V0926 in `input/`: `test_pipeline.py::test_identifier_exact_match_on_v0926_is_100_percent`, `test_pipeline.py::test_export_warnings_on_v0926_match_what_the_real_import_reported`, `test_wago_fixture.py::test_layout_matches_v0926`, `test_wago_fixture.py::test_no_value_but_identifiers_copied_from_v0926`.
-  - Needs Kaiser's file in `input/`: `test_ground_truth_files.py::test_kaiser_rows_avoid_the_rows_d35_rejects` (each ground-truth row is on exactly one row of the file, priced with a number).
+  - Need Kaiser's file in `input/`: `test_ground_truth_files.py::test_kaiser_rows_avoid_the_rows_d35_rejects` (each ground-truth row is on exactly one row of the file, priced with a number), `test_eval_harness.py::test_kaiser_s_truth_file_holds_the_headers_as_read`, and `test_eval_harness.py::test_kaiser_reproduces_d35_s_forecast` with and without the LLM step (two tests, one per parameter).
   - Needs a git checkout and git on PATH: `test_generator_b.py::test_the_output_is_never_committed` (`git check-ignore`).
   - Need git, `/bin/sh` and `python` on PATH: `test_check_data_files.py::test_hook_rejects_blocked_file`, `test_check_data_files.py::test_hook_allows_fixture_and_json` (a real commit in a temporary repository runs `.githooks/pre-commit`).
 
@@ -707,6 +707,12 @@ Ruled by the author on 02.11.2026, as D20 was for A. The rules were set on the r
   - **Covered at export:** of the Exporter's checks, only `weight.unit` rejects anything today, on the 5,113 accepted rows with a weight in `G` or `KG`. The currency (EUR on every row), negative-value, name and GTIN checks reject none. Export validation finds no problem in the 36 rows written.
   - **Not covered:** D34's weight table, which doesn't exist yet. With it the expectation is 0 Rejections at export and 36 `export_warning` events for the rows without a weight, and that is not yet measured. Also not covered: what Ameise does with the file.
     - *Measured 11.11.2026 (#59):* with the table, 0 Rejections at export and 36 warnings, as expected (D23 amendment of that date).
+- *Note of 13.11.2026 (#62), ruled by the author:*
+  - **`name` is filled from `Pro Name`.** `Zusatz 1` and `Zusatz 2` feed no field, since a mapping can't join columns. That was the column #59's scratch anchor used. The author confirmed Kaiser's mapping as version 1 on that basis (batch `20261113-160443-d321`), from a proposal that needed no correction (batch `20261113-160008-d4bd`). The mapping truth file `src/stammdaten/suppliers/kaiser_2026-07-01.toml` is a copy of it.
+  - **The 26 Rejections are checked by count, not row by row.** Kaiser has no `expected_rejections` file, so the eval reports them as not measured. A local-only test holds the run at 24 `identifier.duplicate` and 2 `price.unreadable`, with 36 `weight.empty_becomes_zero` warnings.
+    - Alternative: commit Kaiser's 26 rejected rows as row number, field and rule.
+    - Reason against: it adds a committed file derived from the manufacturer's file, for counts a test already holds.
+  - **Measured:** the author's run on the pinned file (batch `20261113-160628-729d`) read 5,175, accepted 5,149, rejected 26 (24 and 2, as above), held 0, wrote 5,149, rejected 0 at export, with 36 warnings and a clean export check. That is the forecast.
 
 ## Open: next session
 

@@ -1,0 +1,88 @@
+# Supplier Mapping for Kaiser, price list 2026-07-01 (D35). The eval's mapping
+# truth for Kaiser (D32): a copy of version 1 as the author confirmed it in their
+# store with `python -m stammdaten confirm` (D30), from the Mapping Proposal of
+# batch 20261113-160008-d4bd; the confirmation corrected none of the 57 proposals.
+# The headers were copied from the stored mapping by a script, not typed. A
+# changed confirmation in the store is not copied here by any code.
+
+supplier = "Kaiser"
+confirmed_by = "Marcos"
+confirmed_on = "2026-11-13"
+
+# Kaiser's header row as read: `Palette Menge` appears twice and is read with its
+# column letter (D34).
+headers = [
+    "Artikelnummer",
+    "Preis",
+    "Währung",
+    "Preismengeneinheit",
+    "Einheit",
+    "Liefermenge Min.",
+    "Preisgruppe",
+    "MTZ-Zuschlag",
+    "Gültig ab",
+    "Gültig bis",
+    "Auslaufkennzeichen",
+    "Vorgänger-Artikel",
+    "EAN/GTIN",
+    "Zolltarifnummer",
+    "Ursprungsland",
+    "Pro Name",
+    "Zusatz 1",
+    "Zusatz 2",
+    "EAN/GTIN PAK",
+    "EAN/GTIN KAR",
+    "EAN/GTIN PAL",
+    "Innenverpackung-Menge",
+    "Innenverpackung-Mengeneinheit",
+    "Aussenverpackung-Menge",
+    "Aussenverpackung-Mengeneinheit",
+    "Palette Menge [Z]",
+    "Palette-Mengeneinheit",
+    "Einzelgewicht",
+    "Einzelgewicht-Einheit",
+    "Innenverpackung Bruttogewicht",
+    "Innenverpackung Bruttogewicht Einheit",
+    "Aussenverpackung Bruttogewicht",
+    "Aussenverpackung Bruttogewicht Einheit",
+    "Palette-Bruttogewicht",
+    "Palette-Brutto-Gewichtseinheit",
+    "Stück Länge",
+    "Stück Breite",
+    "Stück Tiefe",
+    "Stück Einheit LxBxT",
+    "Innenverpackung Länge",
+    "Innenverpackung Breite",
+    "Innenverpackung Tiefe",
+    "Innenverpackung Einheit LxBxT",
+    "Aussenverpackung Länge",
+    "Aussenverpackung Breite",
+    "Aussenverpackung Tiefe",
+    "Aussenverpackung Einheit LxBxT",
+    "Palette Länge",
+    "Palette Breite",
+    "Palette Tiefe",
+    "Palette Einheit LxBxT",
+    "Innenverpackung Einheit",
+    "Innenverpackung Menge",
+    "Aussenverpackung Einheit",
+    "Aussenverpackung Menge",
+    "Palette Einheit",
+    "Palette Menge [BE]",
+]
+
+# 48 columns feed no field. `Zusatz 1` and `Zusatz 2` are among them: a mapping
+# can't join columns (ruled by the author on 13.11.2026, D35 note).
+[fields]
+supplier_article_number = { column = "Artikelnummer" }
+# D35: no column names a manufacturer, so neither it nor its part number is known.
+manufacturer_part_number = { missing = true }
+gtin = { column = "EAN/GTIN" }
+manufacturer = { missing = true }
+name = { column = "Pro Name" }
+# D35: the price from the price list, with no metal surcharge added.
+net_purchase_price = { column = "Preis", per = "Preismengeneinheit" }
+currency = { column = "Währung" }
+unit = { column = "Einheit" }
+weight = { column = "Einzelgewicht" }
+weight_unit = { column = "Einzelgewicht-Einheit" }

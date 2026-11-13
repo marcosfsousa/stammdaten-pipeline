@@ -78,6 +78,12 @@ SUPPLIERS = [
              ROOT / "input/supplier_b/ground_truth.csv",
              expected_rejections=ROOT / "input/supplier_b/expected_rejections.csv",
              fetch="python -m stammdaten.eval.generator_b"),
+    # D35; its Rejections are checked by count in a local-only test, not row by row (#62)
+    Supplier("Kaiser", ROOT / "input/Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx",
+             PACKAGE / "eval/ground_truth/kaiser_2026-07-01.source.toml",
+             PACKAGE / "suppliers/kaiser_2026-07-01.toml",
+             PACKAGE / "eval/ground_truth/kaiser_2026-07-01.csv",
+             fetch="python scripts/fetch_kaiser.py (README, Setup)"),
 ]
 
 
