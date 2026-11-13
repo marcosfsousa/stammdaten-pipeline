@@ -158,8 +158,9 @@ Reason: whatever is critical to the pipeline gets stress-tested; the rest doesn'
   - **Redefined names fail CI.** CI runs Ruff F811, at a pinned version, over `src/`, `tests/` and `scripts/` before pytest. No F811 finding is ignored. A fixture shared between test files lives in `tests/conftest.py`, never imported from another test file, because an imported fixture is an F811 false positive.
   - **Skips and xfails are visible.** pytest prints the reason for every skipped and every xfailed test (`-rsx`), in CI and locally.
   - **xfail is strict.** An xfail test that passes fails the run.
-- **Tests that depend on where they run.** CI skips the four that need V0926 and runs the other three, which have a checkout, git, `/bin/sh` and `python` there.
+- **Tests that depend on where they run.** CI skips the five that need V0926 or Kaiser's file and runs the other three, which have a checkout, git, `/bin/sh` and `python` there. *(Kaiser's test added 13.11.2026, #61.)*
   - Need V0926 in `input/`: `test_pipeline.py::test_identifier_exact_match_on_v0926_is_100_percent`, `test_pipeline.py::test_export_warnings_on_v0926_match_what_the_real_import_reported`, `test_wago_fixture.py::test_layout_matches_v0926`, `test_wago_fixture.py::test_no_value_but_identifiers_copied_from_v0926`.
+  - Needs Kaiser's file in `input/`: `test_ground_truth_files.py::test_kaiser_rows_avoid_the_rows_d35_rejects` (each ground-truth row is on exactly one row of the file, priced with a number).
   - Needs a git checkout and git on PATH: `test_generator_b.py::test_the_output_is_never_committed` (`git check-ignore`).
   - Need git, `/bin/sh` and `python` on PATH: `test_check_data_files.py::test_hook_rejects_blocked_file`, `test_check_data_files.py::test_hook_allows_fixture_and_json` (a real commit in a temporary repository runs `.githooks/pre-commit`).
 
