@@ -1,5 +1,7 @@
 # Results report
 
+> *Note of 16.11.2026:* this report stays as written at plan session 10 and is not updated in the extension; the update (#69) is deferred (D36 in [`decisions.md`](decisions.md)). The real import of Supplier A is written up in [`ameise-format.md`](ameise-format.md) (*Wawi setup for the import*, *Import behaviour*) and in the D19 and D23 amendments of 10.11.2026. The demo walkthrough is the extension's goal (#68). Where this report and those differ, they are the later record.
+
 The written results report that the Definition of Done requires (D3). It covers what was built, the eval numbers for Suppliers A and B against the baseline, what the numbers don't show, and which parts of the Definition of Done are met. Written on 29.10.2026, plan session 10 (#19).
 
 The full eval tables, with batch IDs, request IDs and the checks run against a second source, are in [`eval-baseline.md`](eval-baseline.md). The rules behind every number are D25 and D32 in [`decisions.md`](decisions.md).
