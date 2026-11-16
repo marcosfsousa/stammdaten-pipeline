@@ -223,17 +223,13 @@ Extension, second sitting (16.11.2026). #67 is done (PR #96), in 0.75 h against 
 - **Review** (standard): 1 blocking finding, a refused export check reported as a written CSV, and 2 non-blocking (rowid order, tracebacks). All fixed in 79b886a. Nit left as is: a price's `export_warning` isn't named in the chain.
 - **Tests:** 44 in `tests/test_report.py`. 1,177 pass locally with V0926, B and Kaiser present.
 
-**Next:** the extension (D36). Its scope is the demo walkthrough and its blocking chain, taken in this order:
-- **#68 the demo walkthrough is next**, about 0.5 session. #66 and #67 are done. #68 keeps its closed links to #56 and #57. Its acceptance criteria:
-  - it states the import outcome as recorded (#56, #57: `docs/ameise-format.md`, D19 and D23 amendments);
-  - it never claims a run can be undone (rollback deferred, D33);
-  - it calls the price the price from the price list, never what the buyer pays (D20, D35).
-- **For the walkthrough's trail:** the author's `out/stammdaten.sqlite` has not run since #66. Its first run per Supplier rewrites every price once with its cells (`cells_recorded`), and only runs from then on give `exported` and the price cells in the report. Earlier runs report `not_recorded` and cells "nicht erfasst".
-- **What's left:** 15.75 h of the 40 h cap (24.25 h logged), and the calendar end is one week after 16.11.2026.
-- At the end, whatever runs is the demo.
-- **Deferred, not dropped:** #63, #64, #65 and #69 carry the `deferred` label instead of `ready-for-agent`. Don't take them. Notes for #63 when it comes back:
-  - Its "request bytes unchanged at seed 14" now includes `max_completion_tokens` 8,192.
-  - Nothing has yet measured whether one request sent twice gives the same answer. A's two samples (29.10, 13.11) differed, but under different requests. How #63's pair of calls separates a seed effect from that variation is open.
+**Next: to be defined by the author.** No issue is next until the author names one.
+- #68 is done (PR #98): `docs/demo.md`, run on its own store `out/demo/`.
+- **What's left:** 14.75 h of the 40 h cap (25.25 h logged), and the calendar end is one week after 16.11.2026 (D36). At the end, whatever runs is the demo.
+- **The author's own store** (`out/stammdaten.sqlite`) still has not run since #66. Its first run per Supplier rewrites every price once with its cells (`cells_recorded`).
+- **Deferred, not dropped:** #63, #64, #65 and #69 carry the `deferred` label instead of `ready-for-agent`. Don't take them unless the author rules otherwise. Notes for #63 and #64 if they come back:
+  - #63's "request bytes unchanged at seed 14" now includes `max_completion_tokens` 8,192.
+  - Nothing has yet measured whether one request sent twice gives the same answer. A's two samples (29.10, 13.11) differed, but under different requests. Neither #63 (another seed) nor #64 (another header order) sends the same request twice, and how #63's pair of calls separates a seed effect from that variation is open.
 - Done before the extension: #70, #71 and #58–#62 (D33 as amended on 11.11.2026).
 
 No review fires in the extension: neither the hour-30 review nor the 2 h slip trigger applies (D36). The end-of-extension outcome replaces both, and the 40 h cap still binds.
