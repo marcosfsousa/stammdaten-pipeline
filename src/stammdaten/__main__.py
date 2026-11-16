@@ -6,14 +6,15 @@ confirm` is the Mapping Confirmation: a named human reviews a Supplier's logged
 Mapping Proposals and confirms its Supplier Mapping, with no LLM call (#16, D30).
 `python -m stammdaten review` is Value Review: a named human accepts, edits or
 rejects each GTIN the latest run repaired; the next run applies the decisions
-(#17, D31)."""
+(#17, D31). `python -m stammdaten report` is the log report: a run, and one
+article's Netto-EK in it, traced back through the log, in German (#67, D37)."""
 
 import argparse
 import getpass
 import sys
 from pathlib import Path
 
-from stammdaten import confirm, review
+from stammdaten import confirm, report, review
 from stammdaten.eval import harness
 from stammdaten.pipeline import REFUSALS, load_pin, run
 from stammdaten.store import Store
@@ -50,6 +51,12 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     v.add_argument("--supplier", required=True)
     v.add_argument("--by", required=True, help="the human deciding (D31)")
     v.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    g = commands.add_parser("report", help="where a run's values came from, for an owner (German)")
+    g.add_argument("--supplier", required=True)
+    g.add_argument("--batch", help="the run; default: the Supplier's latest finished one")
+    g.add_argument("--article", help="a supplier article number: trace its Netto-EK")
+    g.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    g.add_argument("--out", type=Path, help="write the report to this file (UTF-8) instead of printing it")
     args = parser.parse_args(argv)
     if args.command == "eval":
         return _eval(args)
@@ -57,6 +64,8 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
         return _confirm(args, ask)
     if args.command == "review":
         return _review(args, ask)
+    if args.command == "report":
+        return _report(args)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
     store = Store.open(args.db)
@@ -148,6 +157,33 @@ def _review(args, ask) -> int:
         store.conn.close()
     print(f"Batch {batch_id}: {len(decisions)} decisions recorded by {args.by}. "
           f"The next run of {args.supplier} applies them.")
+    return 0
+
+
+def _report(args) -> int:
+    """Read-only: no batch is opened and no row written (D37)."""
+    if not args.db.exists():
+        print(f"Report refused: no store at {args.db}", file=sys.stderr)
+        return 1
+    store = Store.open(args.db)
+    try:
+        batch = args.batch or report.latest_run(store, args.supplier)
+        summary = report.run_summary(store, args.supplier, batch)
+        chain = None if args.article is None else report.price_chain(store, args.supplier, batch, args.article)
+    except KeyError as e:  # an older event that lacks a key the report reads
+        print(f"Report refused (KeyError): a logged event lacks {e}", file=sys.stderr)
+        return 1
+    except ValueError as e:  # ReportRefused, or a log that contradicts itself (PR #96 review)
+        print(f"Report refused ({type(e).__name__}): {e}", file=sys.stderr)
+        return 1
+    finally:
+        store.conn.close()
+    text = report.render(summary, chain)
+    if args.out is None:
+        print(text, end="")
+    else:
+        args.out.write_bytes(text.encode("utf-8"))  # LF as rendered, on any platform
+        print(f"Report written: {args.out}")
     return 0
 
 

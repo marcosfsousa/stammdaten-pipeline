@@ -93,6 +93,9 @@ Reason: a table built from A would solve A trivially and muddy the eval.
 **D15. Repo [OQ13, OQ14]:**
 - One package, with `eval/` as a first-class module next to the pipeline, not under `tests/`.
 - Code, docs, logs and CLI in English. German only where JTL requires it and in source data.
+  - *Amended 16.11.2026 (#67), ruled by the author:* the log report's text is German, because its reader is a German-speaking owner first. Only the text the report renders is German. Code, docs, logs, the CLI's help and messages, rule names and field names stay English. The report uses these German terms for the glossary's (`CONTEXT.md`): Lieferant (Supplier), Lauf (run, one Batch), Lieferanten-Zuordnung or Zuordnung (Supplier Mapping), Zuordnungsvorschlag (Mapping Proposal), Konfidenz (Confidence), Werteprüfung (Value Review), abgelehnt (Rejection). The glossary's "avoid Lieferant" holds for English text.
+    - Alternative: English, as D15 says.
+    - Reason: the owner the issue names reads German, and the export's own column names (`Netto-EK`) are already German.
 - Review step: CLI [OQ5].
 
 ## 08.10.2026: Scoping session 2
@@ -742,6 +745,39 @@ Ruled by the author on 16.11.2026, outside the repository. It is the end-of-box 
 - **Replaces in D33:** the order for weeks 3–4, the reservation for the results report, and "no extension".
 - **Reviews in the extension:** neither the hour-30 review nor the 2 h slip trigger applies (D18, D33). The end-of-extension outcome replaces both, and the 40 h cap still binds.
 - **Results report:** `docs/results.md` stays as written at plan session 10, with a dated note at its top that points to this decision, the import write-up and the demo. Updating it (#69) is deferred.
+
+## 16.11.2026: Extension
+
+**D37. The log report (#67).**
+Ruled by the author on 16.11.2026: German text (D15 amendment), `Netto-EK` only, the chain rebuilt from provenance, and the mapping link back to the proposal.
+
+- **`python -m stammdaten report --supplier <S> [--batch <id>] [--article <number>] [--out <file>]`** (`src/stammdaten/report.py`, deterministic side). It prints the report as Markdown, or writes it to `--out` as UTF-8 with LF.
+  - A run is a batch that logged a `normalise` event for the Supplier, as for Value Review (D31). Without `--batch` the report takes the Supplier's latest finished run. A failed run is reported as far as it logged. A run refused before `normalise` (e.g. at the pin) has no Supplier in its log and is not reportable.
+  - **Read-only.** The report opens no batch and writes no row. Opening the store adds missing tables, as every command does. A missing store is refused and not created.
+  - **Dates** are shown as `28.10.2026, 20:05 UTC` (the store holds UTC), and a mapping file's date as `22.10.2026`.
+  - **Built from the log only** (rule 6): stage events, provenance, the stored mapping versions and the batches table. Nothing is read from the source file or the CSV.
+- **The run section:** who started it, when, status; file, sheet, rows and SHA-256 with the pin result; the mapping version and who confirmed it; the `run` event's counts; Rejections, export Rejections and export warnings counted by field and rule. The CSV's path and SHA-256 are shown only if the export check passed; otherwise the report says the file was not written, since an earlier run's CSV may sit at that path.
+- **A log the report can't read** (a logged mapping version that isn't stored, an event that lacks a key) refuses the report with exit 1 and names the error, with no traceback (PR #96 review).
+- **The Netto-EK chain, for one article:**
+  - **Rebuilt as of the run, not from the current row.** `Store.field_write` takes the last provenance record of the field written by the run or a batch started before it. So a later run that changes the price doesn't rewrite an earlier run's chain. Batches are ordered by `started_at` (UTC), and within one second by rowid, which `VACUUM` may renumber (PR #96 review). This holds while one store writes at a time (weeks 3–4 item 10).
+    - Alternative: read the current `article_fields` row.
+    - Reason against: it is silently wrong for every run but the latest that touched the field, e.g. for any older run once the first run after #66 has rewritten the prices.
+  - **What it states:** whether the run took the article; the value; file, sheet and cell; the SHA-256 of the file the writing run read; the price and Preiseinheit cells, each as number or text cell (#66); the Field Kind; the run that wrote the value and what that write did. A write is `new`, `changed` (with the value before), `cells_recorded` (the one-time rewrite after #66: cells added, value unchanged, never shown as a price change) or `rewritten` (value unchanged, source or kind changed). A value left unchanged names the run that wrote it, and the report says the run asked about accepted it without changing it.
+  - **Whether the run took the article:** exported; accepted but rejected at export (with the rules); accepted, but the export check refused the CSV, so it was deleted and not written (the check logs before it refuses, PR #96 review); accepted but not exported, because the run didn't get that far; held for Value Review (no chain); not accepted (no chain). An article with no price in the store as of the run is refused.
+  - **The mapping link:** the writing run's mapping version, who confirmed it and when, and the columns that fill the price and Preiseinheit. If a Mapping Confirmation stored the version, the report goes back to the proposal: the proposal batch, the model (from its one `llm_call`), the prompt version, and for each of the two columns the proposed field, its Confidence and whether the human kept or corrected it. Only a `mapping_confirmation` in a finished batch counts, and only the `mapping_review` events of that batch, since a failed confirmation leaves its reviews in its own batch (D30). A version stored from a mapping file has no proposal, and the report says so.
+    - Alternative: the version and who confirmed it, only.
+    - Reason against: the proposal is where the LLM proposed and the human confirmed. That is the claim the trail exists to show, and it is all logged already.
+  - **Confidence** is shown rounded down to one decimal, so 100 % means every cell passed (Kaiser's `Preis`, 2 of 5,175 failing, is 99,9 %). The report says what Confidence is and that the model's self-report is not part of it.
+- **What the report says it can't state:**
+  - which rule computed the value, and at which code version: rules carry no ID, and runs record no commit;
+  - how the value is written in the CSV (decimal comma), which the Exporter decides;
+  - for an article the run did not accept, which Rejection hit it, because `reject` events name the row, not the article number;
+  - for a run from before #66, whether it accepted the article (`accepted_keys` is `None`) and the price's cells;
+  - for a run from before #17, how many rows were held.
+- **Scope:** `Netto-EK` only, as the issue asks. The chain's code takes the field as a constant, so another field can follow.
+  - Alternative: all 8 exported columns.
+  - Reason against: the issue asks for the price, and the price is the only field with cells (#66).
+- **Found on the author's store** (scratch copy): the `run` event of B's run of 28.10.2026 has no `held`, so the report shows held rows as not logged for it. Every other payload key the report reads is in every event of that store, which holds no `export_reject` and no `value_review_pending` event.
 
 ## Open: next session
 

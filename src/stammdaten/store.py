@@ -361,8 +361,34 @@ class Store:
     def provenance(self) -> list[ProvenanceRecord]:
         return provenance.read_all(self.conn)
 
-    def stage_events(self) -> list[StageEvent]:
-        return provenance.read_stage_events(self.conn)
+    def stage_events(self, batch_id: str | None = None, stage: str | None = None) -> list[StageEvent]:
+        return provenance.read_stage_events(self.conn, batch_id, stage)
+
+    def batch(self, batch_id: str) -> dict | None:
+        """The batch's row: who started it, when, when it closed and how; None for no such batch."""
+        row = self.conn.execute(
+            "SELECT started_at, finished_at, started_by, status FROM batches WHERE batch_id = ?", (batch_id,)
+        ).fetchone()
+        return None if row is None else dict(zip(("started_at", "finished_at", "started_by", "status"), row))
+
+    def field_write(self, supplier: str, supplier_article_number: str, field: str,
+                    as_of: str) -> ProvenanceRecord | None:
+        """The last write of the field by `as_of` or a batch opened before it,
+        so the field as it stood after that batch (#67). Batches are taken in
+        the order they were started, by `started_at` (UTC) and, within one second,
+        by rowid: a rowid alone may be renumbered by VACUUM (PR #96 review). This
+        holds while one store writes at a time (weeks 3-4 item 10)."""
+        row = self.conn.execute(
+            "SELECT p.batch_id, p.ts, p.stage, p.supplier, p.supplier_article_number, p.field, p.old, p.new"
+            " FROM provenance p JOIN batches b ON b.batch_id = p.batch_id"
+            " WHERE p.supplier = ? AND p.supplier_article_number = ? AND p.field = ?"
+            " AND (b.started_at, b.rowid) <= (SELECT started_at, rowid FROM batches WHERE batch_id = ?)"
+            " ORDER BY p.id DESC LIMIT 1",
+            (supplier, supplier_article_number, field, as_of),
+        ).fetchone()
+        if row is None:
+            return None
+        return ProvenanceRecord(*row[:6], old=provenance.from_json(row[6]), new=provenance.from_json(row[7]))
 
 
 def _field_state(value, source, kind, confidence, batch_id, raw) -> dict:
