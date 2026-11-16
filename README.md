@@ -98,6 +98,18 @@ The command shows each held row of the Supplier's latest finished run: its cell,
 
 Then run B again with the same command as above. The run applies the stored decisions: on seed 13 it accepts 366, rejects 34, holds 0 and writes 366. A later run of the same file asks nothing new; a changed cell is asked again.
 
+## Log report
+
+```sh
+python -m stammdaten report --supplier B --article 22/2K
+```
+
+The log report says, for an owner who doesn't read the database, what a run did and where one article's `Netto-EK` came from (D37). It is German (D15 amendment) and built by code from the log only, with no model. It writes nothing.
+
+- **The run:** by default the Supplier's latest finished run; `--batch <id>` names another. The report shows who started it, the file read and its SHA-256 against the pin, the mapping version and who confirmed it, the counts, and Rejections and export warnings by rule.
+- **The article** (`--article <supplier article number>`): the value as it stood after that run, its file, sheet and cell, the price and Preiseinheit cells as read, the run that wrote it, and the mapping behind it. If the mapping was confirmed from a proposal, the report also shows the model, each column's Confidence and whether the human kept the proposed field. If a link isn't in the log, the report says so: the rule and code version behind the value are never logged.
+- `--out bericht.md` writes the report to a file (UTF-8). Printed on a Windows console, umlauts may show wrong; the file is right.
+
 ## Eval
 
 ```sh

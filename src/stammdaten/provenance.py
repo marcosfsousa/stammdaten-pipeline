@@ -95,6 +95,12 @@ def write_stage_event(conn: sqlite3.Connection, event: StageEvent) -> None:
     )
 
 
-def read_stage_events(conn: sqlite3.Connection) -> list[StageEvent]:
-    cursor = conn.execute("SELECT batch_id, ts, stage, payload FROM stage_events ORDER BY id")
+def read_stage_events(conn: sqlite3.Connection, batch_id: str | None = None,
+                      stage: str | None = None) -> list[StageEvent]:
+    """Every stage event in the order written, or those of one batch or stage."""
+    where = [(c, v) for c, v in (("batch_id", batch_id), ("stage", stage)) if v is not None]
+    sql = "SELECT batch_id, ts, stage, payload FROM stage_events"
+    if where:
+        sql += " WHERE " + " AND ".join(f"{c} = ?" for c, _ in where)
+    cursor = conn.execute(sql + " ORDER BY id", [v for _, v in where])
     return [StageEvent(*row[:3], payload=from_json(row[3])) for row in cursor]
