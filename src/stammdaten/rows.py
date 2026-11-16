@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from stammdaten.mapping import Column, Constant, SameAs
 from stammdaten.normalise import normalise_price, normalise_text, normalise_weight
 from stammdaten.reader import RawCell, RawRow
-from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, PriceCells, Source
 from stammdaten.store import Store
 from stammdaten.validate import check_gtin, check_identifier, repair_gtin
 from stammdaten.value_review import Decision
@@ -127,7 +127,8 @@ def _build(row: RawRow, mapping) -> tuple[dict[str, FieldValue], list[tuple[str,
                 cell = row.cells.get(entry.per)  # log the Preiseinheit that failed, not the price
         elif isinstance(entry, SameAs):
             source = values[entry.field]
-            value = missing if source.missing else replace(source, kind=FieldKind.RULE)  # D20
+            raw = None if isinstance(source.raw, PriceCells) else source.raw  # a price's cells stay with it (#66)
+            value = missing if source.missing else replace(source, kind=FieldKind.RULE, raw=raw)  # D20
         elif isinstance(entry, Constant):
             value = FieldValue(entry.value, row_source, entry.kind, 1.0)
         else:
@@ -158,13 +159,18 @@ def _read(field, entry: Column, cell: RawCell | None, row: RawRow, missing: Fiel
             return FieldValue(repaired, cell.source, FieldKind.RULE, 1.0, raw=cell.value), REPAIRED
         return (missing, rule) if rule else (found(cell.value, FieldKind.VERBATIM), None)
     if field == "net_purchase_price":
+        per_cell = None if entry.per is None else row.cells.get(entry.per)
         if entry.per is None:
             per = (1, "n")  # the confirmed mapping says the price is per one unit
         else:
-            per_cell = row.cells.get(entry.per)
             per = (None, None) if per_cell is None else (per_cell.value, per_cell.cell_type)
         value, rule = normalise_price((cell.value, cell.cell_type), per)
-        return (missing, rule) if value is None else (found(value, FieldKind.RULE), None)
+        if value is None:
+            return missing, rule
+        # The cells behind the quotient, as read (#66); a Preiseinheit is present, or the row is rejected.
+        cells = PriceCells(cell.value, None if per_cell is None else per_cell.value,
+                           None if per_cell is None else per_cell.source.column)
+        return FieldValue(value, cell.source, FieldKind.RULE, 1.0, raw=cells), None
     if field == "weight":
         value = normalise_weight(cell.value, cell.cell_type)
         return (missing, None) if value is None else (found(value, FieldKind.RULE), None)

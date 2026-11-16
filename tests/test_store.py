@@ -7,7 +7,7 @@ import pytest
 
 from stammdaten import provenance
 from stammdaten.provenance import ProvenanceRecord, StageEvent
-from stammdaten.record import FIELDS, FieldKind, FieldValue, Source
+from stammdaten.record import FIELDS, FieldKind, FieldValue, PriceCells, Source
 from stammdaten.store import Store
 
 from test_record import SRC, fv, make_record
@@ -450,3 +450,148 @@ def test_stage_event_is_committed(mode, tmp_path):
 
     other = sqlite3.connect(path)
     assert other.execute("SELECT COUNT(*) FROM stage_events").fetchone() == (1,)
+
+
+# --- the raw cells behind a price (#66, D31 amendment of 16.11.2026)
+
+PRICE = FieldValue(Decimal("0.1234"), SRC, FieldKind.RULE, 1.0, raw=PriceCells(12.34, "100", "E"))
+
+
+def test_price_cells_are_stored_and_read_back(store):
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=PRICE))
+
+    assert store.get(SUPPLIER, "A-1001").net_purchase_price == PRICE
+    assert store.records(SUPPLIER)[0].net_purchase_price == PRICE
+
+
+def test_provenance_keeps_the_price_cells_as_read(store):
+    # JSON keeps a number cell apart from a text cell: 12.34 and "100" stay as the cells held them.
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=PRICE))
+
+    [price] = [r for r in store.provenance() if r.field == "net_purchase_price"]
+    assert price.new["raw"] == {"price": 12.34, "per": "100", "per_column": "E"}
+    (stored,) = rows(store, "SELECT raw FROM article_fields WHERE field = 'net_purchase_price'")[0]
+    assert stored == '{"per":"100","per_column":"E","price":12.34}'
+
+
+def test_a_price_stored_before_its_cells_were_kept_is_rewritten_once(store):
+    # Point 4 of #66, ruled (i): the same value gains its cells under the new batch, once.
+    store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=replace(PRICE, raw=None)))
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=PRICE))
+    store.close_batch()
+    third = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(net_purchase_price=PRICE))
+
+    [price] = [r for r in store.provenance() if r.batch_id == second]
+    assert price.field == "net_purchase_price"
+    assert price.old["value"] == price.new["value"] == "0.1234"
+    assert "raw" not in price.old
+    assert [r for r in store.provenance() if r.batch_id == third] == []
+
+
+# --- the records a batch accepted (#66, D24 amendment of 16.11.2026)
+
+
+def log_normalise(store, accepted):
+    store.log_stage("normalise", {"supplier": SUPPLIER, "rows": accepted, "accepted": accepted,
+                                  "rejected": 0, "held": 0})
+
+
+def test_a_batch_stores_the_records_it_upserted(store):
+    batch = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record(supplier_article_number=fv("B-2")))
+    store.upsert(SUPPLIER, make_record(supplier_article_number=fv("A-1")))
+    log_normalise(store, 2)
+
+    assert store.accepted_keys(batch, SUPPLIER) == ["A-1", "B-2"]
+    assert rows(store, "SELECT batch_id, supplier, supplier_article_number FROM accepted_records"
+                       " ORDER BY supplier_article_number") == [(batch, SUPPLIER, "A-1"), (batch, SUPPLIER, "B-2")]
+
+
+def test_an_unchanged_record_is_still_accepted_by_the_later_batch(store):
+    # D24: upsert leaves unchanged fields on their old batch, so only this list says the run had the record.
+    first = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    log_normalise(store, 1)
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    log_normalise(store, 1)
+
+    assert [r for r in store.provenance() if r.batch_id == second] == []
+    assert store.accepted_keys(first, SUPPLIER) == ["A-1001"]
+    assert store.accepted_keys(second, SUPPLIER) == ["A-1001"]
+
+
+def test_the_same_record_twice_in_one_batch_is_one_key(store):
+    batch = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.upsert(SUPPLIER, make_record(name=fv("Renamed")))
+    log_normalise(store, 1)
+
+    assert store.accepted_keys(batch, SUPPLIER) == ["A-1001"]
+
+
+def test_accepted_keys_are_per_supplier_and_batch(store):
+    first = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    store.upsert("supplier-b", make_record(supplier_article_number=fv("X-1")))
+    store.close_batch()
+    second = store.open_batch(started_by="marcos")
+
+    assert store.accepted_keys(first, SUPPLIER) == ["A-1001"]
+    assert store.accepted_keys(first, "supplier-b") == ["X-1"]
+    assert store.accepted_keys(second, SUPPLIER) == []
+
+
+def test_a_batch_with_no_upsert_accepted_nothing(store):
+    batch = store.open_batch(started_by="marcos")
+    log_normalise(store, 0)
+
+    assert store.accepted_keys(batch, SUPPLIER) == []
+
+
+def test_the_key_rolls_back_with_its_record(store, monkeypatch):
+    calls = []
+
+    def failing_write(conn, record):
+        calls.append(record)
+        if len(calls) == 3:
+            raise sqlite3.OperationalError("disk full")
+        provenance.write(conn, record)
+
+    monkeypatch.setattr("stammdaten.store.provenance.write", failing_write)
+    store.open_batch(started_by="marcos")
+    with pytest.raises(sqlite3.OperationalError):
+        store.upsert(SUPPLIER, make_record())
+
+    assert rows(store, "SELECT COUNT(*) FROM accepted_records") == [(0,)]
+
+
+def test_a_store_from_before_66_gains_the_table_and_its_runs_read_as_not_recorded(tmp_path):
+    path = tmp_path / "store.sqlite"
+    old = Store(sqlite3.connect(path))
+    batch = old.open_batch(started_by="marcos")
+    old.upsert(SUPPLIER, make_record())
+    log_normalise(old, 1)
+    old.close_batch()
+    empty = old.open_batch(started_by="marcos")
+    log_normalise(old, 0)
+    old.close_batch()
+    old.conn.execute("DROP TABLE accepted_records")
+    old.conn.commit()
+    old.conn.close()
+
+    store = Store(sqlite3.connect(path))
+    assert rows(store, "SELECT COUNT(*) FROM accepted_records") == [(0,)]
+    assert store.accepted_keys(batch, SUPPLIER) is None  # accepted 1, none stored: not recorded, not "none"
+    assert store.accepted_keys(empty, SUPPLIER) == []  # accepted 0: nothing missing
+    new = store.open_batch(started_by="marcos")
+    store.upsert(SUPPLIER, make_record())
+    log_normalise(store, 1)
+    assert store.accepted_keys(new, SUPPLIER) == ["A-1001"]

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.record import FIELDS, ArticleRecord, FieldKind, FieldValue, PriceCells, Source
 
 SRC = Source(file="prices.xlsx", sheet="Sheet1", column="EAN", row=7)
 
@@ -139,3 +139,43 @@ def test_a_missing_value_has_no_raw():
     # Missing stays missing (rule 3): a raw value with no value would be a repair that produced nothing.
     with pytest.raises(ValueError):
         FieldValue(None, SRC, FieldKind.RULE, 0.0, raw=212345678909)
+
+
+# --- the raw cells behind a price (#66, D31 amendment of 16.11.2026)
+
+
+def price(raw):
+    return FieldValue(Decimal("0.1234"), SRC, FieldKind.RULE, 1.0, raw=raw)
+
+
+@pytest.mark.parametrize("cells", [
+    PriceCells(12.34, "100", "E"),
+    PriceCells("12,34", 100, "E"),
+    PriceCells(12.34, None, None),  # the mapping has no Preiseinheit column: per one unit
+])
+def test_a_price_keeps_its_raw_cells(cells):
+    assert price(cells).raw == cells
+    assert make_record(net_purchase_price=price(cells)).net_purchase_price.raw == cells
+
+
+@pytest.mark.parametrize("args", [
+    (None, "100", "E"),  # a price with no price cell
+    (True, "100", "E"),
+    (12.34, [100], "E"),
+    (12.34, "100", None),  # a Preiseinheit with no column
+    (12.34, None, "E"),  # a column with no Preiseinheit
+    (12.34, "100", 5),
+])
+def test_price_cells_hold_cell_values_and_a_column_letter(args):
+    with pytest.raises((TypeError, ValueError)):
+        PriceCells(*args)
+
+
+def test_price_cells_are_held_only_by_a_price():
+    with pytest.raises(TypeError):
+        make_record(gtin=FieldValue("0212345678909", SRC, FieldKind.RULE, 1.0, raw=PriceCells(12.34, None, None)))
+
+
+def test_a_price_s_raw_is_its_cells_not_one_value():
+    with pytest.raises(TypeError):
+        make_record(net_purchase_price=price(1234))
