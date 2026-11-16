@@ -21,6 +21,7 @@ Reason: there are too many unknowns for a meaningful estimate, and solo projects
 **D3. Definition of done.**
 - Required: an end-to-end pipeline on at least one Supplier producing an Ameise CSV, eval numbers, a written results report, and a minimal audit log and review step.
 - Nice-to-have: a real JTL-Wawi import, a demo walkthrough.
+- *Note of 16.11.2026:* D36 makes the walkthrough the extension's goal; the DoD is unchanged.
 
 ### Scope
 
@@ -241,6 +242,7 @@ Client work runs in a separate clone of this repository; the client's files and 
 
 - Alternatives: never spend weeks 3–4 on MVP work; finish the MVP whatever it takes.
 - Reason: the DoD is the portfolio piece's required core. A report that names its gaps at the cap is honest, and an extended box isn't a box.
+- *Amended 16.11.2026:* the box was extended once at its end date; see D36.
 
 ## 19.10.2026: Plan session 1
 
@@ -661,6 +663,7 @@ Total: 9–9.5 sessions (18–19 plan hours) with item 1 at its full box, the re
   - **Hours:** both count in this review's slip at their own figure, 0.5 session (1.0 h) each, like a D33 issue. The total becomes 10–10.5 sessions (20–21 plan hours), up to 1 h over the 20 plan hours. The finished items have covered that so far: 3.25 h logged against 6.0 plan hours for #56–#59, so slip is −2.75 h. If hours still run out, the reservation rule above stops the order, as before, and the cut falls on the end of the list.
   - Alternative: #70 first, and #71 just before #62.
   - Reason against: #71 is as cheap, and it protects the eval code that #62 and #64 extend.
+- *Amended 16.11.2026:* the order, the reservation and "no extension" are replaced by D36. #63, #64, #65 and #69 are deferred, not dropped.
 
 **Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`), holding `G`, `KG` or empty (36 rows, which have no weight); column G is Preisgruppe.
 
@@ -714,6 +717,20 @@ Ruled by the author on 02.11.2026, as D20 was for A. The rules were set on the r
     - Alternative: commit Kaiser's 26 rejected rows as row number, field and rule.
     - Reason against: it adds a committed file derived from the manufacturer's file, for counts a test already holds.
   - **Measured:** the author's run on the pinned file (batch `20261113-160628-729d`) read 5,175, accepted 5,149, rejected 26 (24 and 2, as above), held 0, wrote 5,149, rejected 0 at export, with 36 warnings and a clean export check. That is the forecast.
+
+## 16.11.2026: End of box
+
+**D36. End of box: one extension, scoped to the demo walkthrough.**
+Ruled by the author on 16.11.2026, outside the repository. It is the end-of-box decision D18 calls for.
+
+- **The box ended on its calendar end date, held outside the repository, with 23.0 h logged of 40 h.** There were no logged hours between the hour-20 review (02.11.2026) and 10.11.2026.
+- **One extension.** It ends at 40 logged hours in total (17.0 h left) or one week after that end date, whichever comes first. There is no second extension. At the end, whatever runs is the demo.
+  - The answer to D18's "an extended box isn't a box": only the calendar end moves. D2's 40 h cap is unchanged, so no hours are added, and the scope narrows to the walkthrough and its chain.
+- **Scope:** #68, the demo walkthrough, and its blocking chain #66 → #67 → #68. D3 lists the walkthrough as nice-to-have. For the extension it is the goal. D3's Definition of Done is unchanged. #68 keeps its closed blocking links to #56 and #57, which record where its import outcome comes from.
+- **Out of scope, to a backlog after the extension:** #63, #64, #65 and #69. They are deferred, not dropped. They stay open, labelled `deferred` instead of `ready-for-agent`.
+- **Replaces in D33:** the order for weeks 3–4, the reservation for the results report, and "no extension".
+- **Reviews in the extension:** neither the hour-30 review nor the 2 h slip trigger applies (D18, D33). The end-of-extension outcome replaces both, and the 40 h cap still binds.
+- **Results report:** `docs/results.md` stays as written at plan session 10, with a dated note at its top that points to this decision, the import write-up and the demo. Updating it (#69) is deferred.
 
 ## Open: next session
 
