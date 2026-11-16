@@ -29,7 +29,7 @@ If a value is missing when the comment is drafted, ask for it before drafting. D
 | Review: blocking findings, the fix commit, what was left as is | PR review |
 | Real runs (imports, eval, proposals) and their counts | run output or `results.json` |
 | Marcos's rulings | the session; only decisions Marcos made |
-| Slip and total logged against the time box | `docs/timelog.md`, D18, D33 |
+| Slip and total logged against the time box | `docs/timelog.md`, D18, D33, D36 |
 
 Take every time, hash and number from these sources. Never estimate one.
 
@@ -54,6 +54,7 @@ No prospect or client names in file contents across all commits, commit messages
 
 - Hours per issue in the bullet only when more than one issue was worked.
 - **Slip** is counted as D33 and D18 define it, while a time box is running. Give the arithmetic outside the comment. If a review trigger is reached (2 h slip, or the next review's logged hours), say so in the header.
+- **In the extension (D36)** there is no slip and no review trigger. The header's slip clause and its last sentence become one: "Z h logged against the 40 h cap, Y h left; no slip or review trigger in the extension (D36)." When the total reaches the 40 h cap, the header says so. The calendar end is held outside the repository and is not flagged here.
 - **Timing note:** state each issue's span with its net hours ("#N's X h fall within HH:MM–HH:MM, with breaks"). Then name any commit, merge or PR that falls outside every stated span, with both times. Say "not timed" only if Marcos said the work was not timed.
 - **Docs-only session:** replace the commit line with "No code commit in this session (docs only). Last commit `<hash>` "<message>", committed HH:MM:SS CET. Last code commit unchanged: `<hash>` (<date>)."
 
@@ -84,5 +85,5 @@ Never open, print or copy the name list, and never refer to its contents anywher
 In this order, and nothing else:
 
 1. The comment, in one code block, ready to paste.
-2. The slip arithmetic.
+2. The slip arithmetic; in the extension, the hours logged and left against the 40 h cap (D36).
 3. **Could not verify:** each item with the fact that is missing and where it would come from. Empty if everything was verified.
