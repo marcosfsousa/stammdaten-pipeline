@@ -170,8 +170,11 @@ def _report(args) -> int:
         batch = args.batch or report.latest_run(store, args.supplier)
         summary = report.run_summary(store, args.supplier, batch)
         chain = None if args.article is None else report.price_chain(store, args.supplier, batch, args.article)
-    except report.ReportRefused as e:
-        print(f"Report refused: {e}", file=sys.stderr)
+    except KeyError as e:  # an older event that lacks a key the report reads
+        print(f"Report refused (KeyError): a logged event lacks {e}", file=sys.stderr)
+        return 1
+    except ValueError as e:  # ReportRefused, or a log that contradicts itself (PR #96 review)
+        print(f"Report refused ({type(e).__name__}): {e}", file=sys.stderr)
         return 1
     finally:
         store.conn.close()

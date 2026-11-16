@@ -375,13 +375,14 @@ class Store:
                     as_of: str) -> ProvenanceRecord | None:
         """The last write of the field by `as_of` or a batch opened before it,
         so the field as it stood after that batch (#67). Batches are taken in
-        the order they were opened; this holds while one store writes at a time
-        (weeks 3-4 item 10)."""
+        the order they were started, by `started_at` (UTC) and, within one second,
+        by rowid: a rowid alone may be renumbered by VACUUM (PR #96 review). This
+        holds while one store writes at a time (weeks 3-4 item 10)."""
         row = self.conn.execute(
             "SELECT p.batch_id, p.ts, p.stage, p.supplier, p.supplier_article_number, p.field, p.old, p.new"
             " FROM provenance p JOIN batches b ON b.batch_id = p.batch_id"
             " WHERE p.supplier = ? AND p.supplier_article_number = ? AND p.field = ?"
-            " AND b.rowid <= (SELECT rowid FROM batches WHERE batch_id = ?)"
+            " AND (b.started_at, b.rowid) <= (SELECT started_at, rowid FROM batches WHERE batch_id = ?)"
             " ORDER BY p.id DESC LIMIT 1",
             (supplier, supplier_article_number, field, as_of),
         ).fetchone()

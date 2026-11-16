@@ -16,6 +16,7 @@ import pytest
 
 from stammdaten import pipeline, propose, report
 from stammdaten.__main__ import main
+from stammdaten.ameise import Problem
 from stammdaten.eval import generator_b
 from stammdaten.pipeline import Pin, run
 from stammdaten.record import FieldKind, PriceCells, Source
@@ -232,6 +233,45 @@ def test_an_article_the_run_did_not_finish_is_not_called_exported(store, tmp_pat
     batch = store.conn.execute("SELECT batch_id FROM batches").fetchone()[0]
 
     assert report.price_chain(store, "WAGO", batch, ARTICLE).status == "not_exported"
+
+
+def refuse_the_export_check(monkeypatch):
+    """The check logs `export_check` with a problem, then the run raises and
+    deletes the .tmp: the CSV is never written (pipeline._export)."""
+    monkeypatch.setattr(pipeline, "check_ameise_file", lambda path: [Problem(2, "Netto-EK", "planted")])
+
+
+def test_an_export_the_check_refused_is_not_called_written(store, tmp_path, monkeypatch):
+    """PR #96 review: an earlier run's CSV may still sit at the path."""
+    run_wago(store, tmp_path)
+    refuse_the_export_check(monkeypatch)
+    with pytest.raises(pipeline.ExportInvalid):
+        run_wago(store, tmp_path)
+    [refused] = [b for (b,) in store.conn.execute("SELECT batch_id FROM batches WHERE status = 'failed'")]
+
+    s = report.run_summary(store, "WAGO", refused)
+    c = report.price_chain(store, "WAGO", refused, ARTICLE)
+    text = report.render(s, c)
+
+    assert (s.export_file, s.export_sha256, s.export_problems) == (None, None, 1)
+    assert c.status == "export_refused"
+    assert "- Ameise-Datei: nicht geschrieben, die Exportprüfung hat 1 Problem gefunden" in text
+    assert str(tmp_path / "out" / "ameise.csv") not in text
+    assert "in die Ameise-Datei geschrieben." not in text
+    assert (f"- Lauf {refused} hat den Artikel übernommen, die Exportprüfung hat die Ameise-Datei aber verworfen; "
+            "sie wurde nicht geschrieben.") in text
+
+
+def test_the_order_of_runs_does_not_rest_on_rowids(store, tmp_path):
+    """PR #96 review: `VACUUM` may renumber the rowids of `batches`; the chain
+    takes runs in the order they were started."""
+    first = run_wago(store, tmp_path).batch_id
+    second = run_wago(store, tmp_path, variant(tmp_path, "v2", {"F2": 18.31})).batch_id
+    store.conn.execute("UPDATE batches SET rowid = 1000 WHERE batch_id = ?", (first,))  # renumbered
+    store.conn.commit()
+
+    assert report.price_chain(store, "WAGO", first, ARTICLE).written.value == Decimal("0.1731")
+    assert report.price_chain(store, "WAGO", second, ARTICLE).written.value == Decimal("0.1831")
 
 
 def test_an_article_never_stored_is_refused(store, tmp_path):
@@ -511,6 +551,25 @@ def test_the_command_refuses_a_missing_store_without_creating_one(tmp_path, caps
 
     assert not db.exists()
     assert "Report refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("damage, named", [
+    ("DELETE FROM supplier_mappings", "ValueError"),  # the logged version is not stored
+    ("UPDATE stage_events SET payload = json_remove(payload, '$.sheet') WHERE stage = 'read'", "KeyError"),
+])
+def test_the_command_refuses_a_log_it_cannot_read_without_a_traceback(tmp_path, capsys, damage, named):
+    """PR #96 review: an unreadable log refuses the report, it doesn't crash it."""
+    db = tmp_path / "stammdaten.sqlite"
+    disk = Store.open(db)
+    run_wago(disk, tmp_path)
+    disk.conn.execute(damage)
+    disk.conn.commit()
+    disk.conn.close()
+
+    assert main(["report", "--supplier", "WAGO", "--article", ARTICLE, "--db", str(db)]) == 1
+
+    err = capsys.readouterr().err
+    assert err.startswith(f"Report refused ({named}): ") and "Traceback" not in err
 
 
 def test_the_command_refuses_an_unknown_article(tmp_path, capsys):

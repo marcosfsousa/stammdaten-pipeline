@@ -47,9 +47,9 @@ class RunSummary:
     rejections: dict  # (field, rule) -> rows, from `reject`
     export_rejections: dict  # (field, rule) -> events, from `export_reject`
     export_warnings: dict  # (field, rule) -> events, from `export_warning`
-    export_file: str | None  # the final name, from `export_check`
-    export_sha256: str | None
-    export_problems: int | None
+    export_file: str | None  # the final name, from `export_check`; None unless the check passed
+    export_sha256: str | None  # likewise: a refused file is deleted, never renamed (D24)
+    export_problems: int | None  # None when the run didn't reach the check
 
 
 def latest_run(store: Store, supplier: str) -> str:
@@ -75,6 +75,7 @@ def run_summary(store: Store, supplier: str, batch_id: str) -> RunSummary:
 
     hashes = [e.payload for e in events if e.stage == "hash_check"]
     read, mapping, run, export, check = (last(s) for s in ("read", "mapping", "run", "export", "export_check"))
+    written = check is not None and not check["problems"]  # the check logs before it refuses (PR #96 review)
     return RunSummary(
         batch_id=batch_id,
         supplier=supplier,
@@ -94,9 +95,9 @@ def run_summary(store: Store, supplier: str, batch_id: str) -> RunSummary:
         rejections=counted("reject"),
         export_rejections=counted("export_reject"),
         export_warnings=counted("export_warning"),
-        export_file=check and check["file"],
-        export_sha256=check and export and export["sha256"],
-        export_problems=check and len(check["problems"]),
+        export_file=check["file"] if written else None,
+        export_sha256=export["sha256"] if written and export else None,
+        export_problems=None if check is None else len(check["problems"]),
     )
 
 
@@ -166,7 +167,7 @@ class PriceChain:
     supplier: str
     article: str
     batch_id: str
-    # exported | rejected_at_export | not_exported | held | not_accepted | not_recorded
+    # exported | rejected_at_export | export_refused | not_exported | held | not_accepted | not_recorded
     status: str
     reasons: tuple[str, ...]  # the rules, for rejected_at_export
     written: Write | None  # None where the run didn't take the article
@@ -183,12 +184,15 @@ def price_chain(store: Store, supplier: str, batch_id: str, article: str) -> Pri
     elif article in keys:
         reasons = tuple(e.payload["rule"] for e in events
                         if e.stage == "export_reject" and e.payload["supplier_article_number"] == article)
+        checks = [e.payload for e in events if e.stage == "export_check"]
         if reasons:
             status = "rejected_at_export"
-        elif any(e.stage == "export_check" for e in events):
-            status = "exported"
-        else:
+        elif not checks:
             status = "not_exported"
+        elif checks[-1]["problems"]:
+            status = "export_refused"  # logged, then the CSV was deleted, not written (PR #96 review)
+        else:
+            status = "exported"
     elif any(e.stage == "value_review_pending" and e.payload["supplier_article_number"] == article
              for e in events):
         return PriceChain(supplier, article, batch_id, "held", (), None)
@@ -314,7 +318,10 @@ def render(summary: RunSummary, chain: PriceChain | None = None) -> str:
         if counted:
             lines.append(f"- {title}:")
             lines += [f"  - {rule} (Feld {field}): {n}" for (field, rule), n in sorted(counted.items())]
-    if s.export_file is not None:
+    if s.export_problems:
+        problems = "1 Problem" if s.export_problems == 1 else f"{s.export_problems} Probleme"
+        lines.append(f"- Ameise-Datei: nicht geschrieben, die Exportprüfung hat {problems} gefunden")
+    elif s.export_file is not None:
         lines.append(f"- Ameise-Datei: {s.export_file}")
         lines.append(f"- SHA-256 der Ameise-Datei: {s.export_sha256}; Exportprüfung: {s.export_problems} Probleme")
     text = "\n".join(lines) + "\n"
@@ -337,6 +344,8 @@ def render_chain(chain: PriceChain) -> str:
         "exported": f"- Lauf {c.batch_id} hat den Artikel übernommen und in die Ameise-Datei geschrieben.",
         "rejected_at_export": f"- Lauf {c.batch_id} hat den Artikel übernommen, beim Export aber abgelehnt: "
                               + ", ".join(c.reasons),
+        "export_refused": f"- Lauf {c.batch_id} hat den Artikel übernommen, die Exportprüfung hat die "
+                          "Ameise-Datei aber verworfen; sie wurde nicht geschrieben.",
         "not_exported": f"- Lauf {c.batch_id} hat den Artikel übernommen, aber nicht exportiert: "
                         "der Lauf ist nicht bis zum Export gekommen.",
         "not_recorded": "- Ob dieser Lauf den Artikel übernommen hat, ist nicht protokolliert: der Lauf liegt vor "
