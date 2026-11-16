@@ -162,6 +162,40 @@ def test_only_records_this_run_accepted_are_exported(store, tmp_path):
     assert result.written == 30
 
 
+def csv_keys(out):
+    with out.open(encoding="utf-8", newline="") as f:
+        return sorted(r["Artikelnummer (Lieferant)"] for r in csv.DictReader(f, delimiter=";"))
+
+
+def test_the_run_stores_the_keys_it_accepted(store, tmp_path):
+    # D24 amendment of 16.11.2026 (#66): the list outlives the CSV.
+    out = tmp_path / "ameise.csv"
+    result = run_fixture(store, out)
+    keys = store.accepted_keys(result.batch_id, "WAGO")
+    assert len(keys) == result.accepted == 30
+    assert keys == csv_keys(out)
+
+
+def test_a_second_run_stores_its_keys_though_nothing_changed(store, tmp_path):
+    first = run_fixture(store, tmp_path / "1.csv")
+    second = run_fixture(store, tmp_path / "2.csv")
+    assert not [r for r in store.provenance() if r.batch_id == second.batch_id]
+    assert store.accepted_keys(second.batch_id, "WAGO") == store.accepted_keys(first.batch_id, "WAGO")
+
+
+def test_the_export_takes_the_stored_keys(store, tmp_path, monkeypatch):
+    stored = Store.accepted_keys
+
+    def one_dropped(self, batch_id, supplier):
+        return stored(self, batch_id, supplier)[1:]
+
+    monkeypatch.setattr(Store, "accepted_keys", one_dropped)
+    out = tmp_path / "ameise.csv"
+    result = run_fixture(store, out)
+    assert result.written == 29
+    assert csv_keys(out) == one_dropped(store, result.batch_id, "WAGO")
+
+
 # --- the hash check: a file other than the pinned one is never read
 
 

@@ -67,9 +67,11 @@ def run(store: Store, *, supplier: str, input_path: Path, pin: Pin, mapping_file
             store_confirmed_file(store, mapping_file)  # raises unless a human confirmed it (rule 7)
         rows = read_xlsx(input_path, store)
         _check_read(store, batch_id, input_path, pin)
-        result = process_rows(store, supplier, rows)
-        keys = {r.supplier_article_number.value for r in result.accepted}
-        _export(store, supplier, out_path, currency, keys)
+        process_rows(store, supplier, rows)
+        keys = store.accepted_keys(batch_id, supplier)  # the stored list, not the run's memory (#66)
+        if keys is None:
+            raise RuntimeError(f"batch {batch_id} stored fewer accepted records than it counted")
+        _export(store, supplier, out_path, currency, set(keys))
         counts = _counts(store, batch_id)
         store.log_stage("run", {"supplier": supplier, "file": str(out_path), **counts})
     except BaseException:

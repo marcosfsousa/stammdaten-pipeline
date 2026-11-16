@@ -373,6 +373,11 @@ Ruled by the author on 26.10.2026, before the run was built.
 - **A run exports only the records it accepted.** `export_ameise` takes the accepted supplier article numbers, so for every run, accepted = written + rejected at export, and the CSV holds the articles of the file that was read.
   - Alternative: export every current record of the Supplier, which is what the Exporter did in #10.
   - Reason: the store outlives a run. Exporting all of it would put articles from earlier runs that aren't in this file into the CSV, and "written" would stop reconciling with "accepted". `upsert` leaves unchanged fields on their old batch ID, so the batch can't say which records a run touched; the run's own list of accepted records can.
+  - *Amended 16.11.2026 (#66), ruled by the author:* the run's accepted supplier article numbers are stored in a table, `accepted_records` (batch, Supplier, article number), so the list outlives the CSV. `upsert` writes the key in the same transaction as the record's fields, even when no field changed, which is the case the batch ID alone can't show. The export takes the stored list (`Store.accepted_keys`), not the run's own set. An existing store gains the table on open. A batch from before #66 reads as not recorded (`None`), not as empty: its `normalise` events count accepted rows that aren't stored.
+    - Alternative: the list inside the `normalise` stage event.
+    - Reason: for A that is one payload of about 300 KB, and every `stage_events()` call reads every payload.
+    - Alternative: store the list but export from the run's own set.
+    - Reason: then the CSV would no longer depend on the stored list, so a gap in it could go unnoticed.
 - **The run reads its pin from the ground truth's `source.toml`** (`src/stammdaten/eval/ground_truth/wago_v0926.source.toml`): file name and SHA-256. The run checks both before reading and stops on a mismatch. A test asserts that the pin in `scripts/fetch_v0926.py` is the same, so the two copies can't drift apart.
   - Alternative: a `[source]` table in the Supplier Mapping file.
   - Reason: the ground truth is what was checked against that exact file (D16 "Drift"). The mapping is about columns, and putting a file's identity into it would mix the two.
@@ -576,6 +581,12 @@ Ruled by the author on 29.10.2026, before the code.
   - Alternative: `review` upserts the records and writes the export itself.
   - Reason: only `run` writes Article Records and the CSV, and the record write sits in a run batch that can be rolled back (rule 5). The cost is a second run after the review.
 - **The raw value is kept with the value** (rule 8): `FieldValue` gets an optional `raw`, written into the provenance record and into a nullable `raw` column of `article_fields`, added to an existing store when it is missing. It is set only on repaired values, so no other stored state changes. A repaired value a human accepted or edited has Confidence 1.0.
+  - *Amended 16.11.2026 (#66), ruled by the author:* `raw` also holds the cells behind a price, which replaces "only on repaired values". A price's `raw` is `PriceCells`: the price cell, the Preiseinheit cell and the Preiseinheit's column letter, stored as JSON `{"price", "per", "per_column"}`, so a number cell stays apart from a text cell. `per` and `per_column` are both `null` when the mapping has no Preiseinheit column (the price is per one unit). An accepted price under a Preiseinheit column always has that cell, since an empty one is a `price.per_missing` Rejection. The price cell's own column and row are the price's source. Only `net_purchase_price` holds `PriceCells`; a field copied from it with `same_as` doesn't.
+    - Alternative: the two cell values only, with the Preiseinheit's column worked out from the mapping and the `read` event.
+    - Reason: the `read` event lists headers without their letters, except renamed ones (D34), so the letter would rest on the header's position.
+    - **The first run after #66 rewrites every price once.** A price stored before #66 has no `raw`, so the run stores the same value again with its cells, under its own batch. On a scratch copy of the author's store, A's first run wrote 30,900 `upsert` provenance records, all for `net_purchase_price` with the value unchanged, and the second run wrote none. Nothing is backfilled, because the cells were never stored. The log report (#67) shows such an update as cells recorded, not as a price change.
+      - Alternative: leave `raw` out of the comparison.
+      - Reason: old prices would then never gain their cells.
 - **Confidence (D29) is unchanged:** a lost-zero cell still fails `check_gtin` there, so Confidence counts only cells accepted without review. B's `EAN` stays at 362/400.
 - **B's expected outcome changes with it** (D27, amended): 34 Rejections, 366 ground-truth rows. Scoring held rows and Value Review decisions in the eval is #18's job.
 

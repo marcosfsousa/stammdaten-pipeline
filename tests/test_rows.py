@@ -8,7 +8,7 @@ import pytest
 
 from stammdaten.mapping import Column, Constant, Missing, SameAs, SupplierMapping, UnconfirmedMapping, store_confirmed_file
 from stammdaten.reader import RawCell, RawRow, read_xlsx
-from stammdaten.record import FieldKind, FieldValue, Source
+from stammdaten.record import FieldKind, FieldValue, PriceCells, Source
 from stammdaten.rows import Held, Rejection, process_rows
 from stammdaten.store import Store
 from stammdaten.value_review import Decision, ValueReview
@@ -115,7 +115,8 @@ def test_an_accepted_row_is_normalised_and_upserted(confirmed):
     assert record.gtin == FieldValue("2000000000015", src("EAN", 2), FieldKind.VERBATIM, 1.0)
     assert record.manufacturer == FieldValue("Maker GmbH", row_src, FieldKind.LOOKUP, 1.0)
     assert record.name == FieldValue("Synthetic terminal", src("Text", 2), FieldKind.VERBATIM, 1.0)
-    assert record.net_purchase_price == FieldValue(Decimal("0.1234"), src("Preis", 2), FieldKind.RULE, 1.0)
+    assert record.net_purchase_price == FieldValue(Decimal("0.1234"), src("Preis", 2), FieldKind.RULE, 1.0,
+                                                   raw=PriceCells(12.34, "100", "E"))
     assert record.currency == FieldValue("EUR", row_src, FieldKind.LOOKUP, 1.0)
     assert record.unit == FieldValue(None, row_src, FieldKind.VERBATIM, 0.0)
     assert record.weight == FieldValue(Decimal("0.005"), src("Gewicht", 2), FieldKind.RULE, 1.0)
@@ -397,3 +398,49 @@ def test_wago_fixture_through_a_confirmed_mapping(store):
     assert str(by_row[8].weight.value) == "1.000"  # text "1"
     assert by_row[4].net_purchase_price.value == Decimal("0.3193")  # 31.93 per 100
     assert by_row[6].net_purchase_price.value == Decimal("46.55")  # 46.55 per 1
+
+
+# --- #66: the raw cells behind a price, and the keys a batch accepted
+
+
+@pytest.mark.parametrize("preis, pe, cells", [
+    ((12.34, "n"), ("100", "s"), PriceCells(12.34, "100", "E")),
+    (("12.34", "s"), (100, "n"), PriceCells("12.34", 100, "E")),
+    ((1234, "n"), (100.0, "n"), PriceCells(1234, 100.0, "E")),
+])
+def test_a_price_keeps_its_price_and_preiseinheit_cells(confirmed, preis, pe, cells):
+    (record,) = process_rows(confirmed, SUPPLIER, [raw(Preis=preis, PE=pe)]).accepted
+    assert record.net_purchase_price.raw == cells
+    assert confirmed.get(SUPPLIER, "100-1").net_purchase_price.raw == cells
+
+
+def test_a_price_with_no_per_column_keeps_no_preiseinheit(store):
+    confirm(store, net_purchase_price=Column("Preis"))
+    store.open_batch("tester")
+    (record,) = process_rows(store, SUPPLIER, [raw()]).accepted
+    assert record.net_purchase_price.raw == PriceCells(12.34, None, None)
+
+
+def test_a_missing_price_keeps_no_cells(confirmed):
+    (record,) = process_rows(confirmed, SUPPLIER, [raw(Preis=(None, None))]).accepted
+    assert record.net_purchase_price.value is None and record.net_purchase_price.raw is None
+
+
+def test_the_batch_stores_only_the_rows_it_accepted(confirmed):
+    batch = confirmed.batch_id
+    process_rows(confirmed, SUPPLIER, [
+        raw(2, Nr=("100-1", "s")),
+        raw(3, Nr=("100-2", "s"), Text=(None, None)),  # name.missing: rejected
+        raw(4, Nr=("100-3", "s"), EAN=LOST_ZERO),  # held for Value Review
+        raw(5, Nr=("100-4", "s")),
+    ])
+    assert confirmed.accepted_keys(batch, SUPPLIER) == ["100-1", "100-4"]
+
+
+def test_a_field_copied_from_the_price_keeps_no_price_cells(store):
+    # A mapping may set a later field same_as the price; its cells belong to the price alone.
+    confirm(store, weight=SameAs("net_purchase_price"), weight_unit=Constant("kg", FieldKind.RULE))
+    store.open_batch("tester")
+    (record,) = process_rows(store, SUPPLIER, [raw()]).accepted
+    assert record.weight.value == Decimal("0.1234") and record.weight.raw is None
+    assert record.net_purchase_price.raw == PriceCells(12.34, "100", "E")

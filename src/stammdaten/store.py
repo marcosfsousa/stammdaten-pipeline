@@ -5,14 +5,14 @@ import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
 from stammdaten import mapping, provenance, value_review
 from stammdaten.mapping import MappingState, SupplierMapping, UnconfirmedMapping
 from stammdaten.provenance import ProvenanceRecord, StageEvent
-from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, Source
+from stammdaten.record import DECIMAL_FIELDS, FIELDS, ArticleRecord, FieldKind, FieldValue, PriceCells, Source
 from stammdaten.value_review import Decision, ValueReview
 
 SCHEMA = """
@@ -35,6 +35,12 @@ CREATE TABLE IF NOT EXISTS article_fields (
     raw TEXT,
     PRIMARY KEY (supplier, supplier_article_number, field)
 );
+CREATE TABLE IF NOT EXISTS accepted_records (
+    batch_id TEXT NOT NULL REFERENCES batches(batch_id),
+    supplier TEXT NOT NULL,
+    supplier_article_number TEXT NOT NULL,
+    PRIMARY KEY (batch_id, supplier, supplier_article_number)
+);
 """
 
 
@@ -55,8 +61,9 @@ def _state(field_value: FieldValue) -> dict:
         "kind": field_value.kind.value,
         "confidence": float(field_value.confidence),
     }
-    if field_value.raw is not None:  # only a repaired value has one (D31), so no other state changes
-        state["raw"] = field_value.raw
+    raw = field_value.raw
+    if raw is not None:  # a repaired value (D31) or a price (#66); no other state changes
+        state["raw"] = asdict(raw) if isinstance(raw, PriceCells) else raw
     return state
 
 
@@ -121,6 +128,12 @@ class Store:
         ts = self._clock()
         current = self._current_states(supplier, key)
         with self.atomic():
+            # Even when no field changes: the batch accepted the record (D24 amendment, #66).
+            self.conn.execute(
+                "INSERT OR IGNORE INTO accepted_records (batch_id, supplier, supplier_article_number)"
+                " VALUES (?, ?, ?)",
+                (self._batch_id, supplier, key),
+            )
             for field in FIELDS:
                 new = _state(getattr(record, field))
                 old = current.get(field)
@@ -146,6 +159,23 @@ class Store:
                     old=old,
                     new=new,
                 ))
+
+    def accepted_keys(self, batch_id: str, supplier: str) -> list[str] | None:
+        """The supplier article numbers the batch accepted for the Supplier, in
+        order, or None when they were not recorded: a batch from before #66
+        whose `normalise` events count more accepted rows than are stored."""
+        keys = [k for (k,) in self.conn.execute(
+            "SELECT supplier_article_number FROM accepted_records WHERE batch_id = ? AND supplier = ?"
+            " ORDER BY supplier_article_number",
+            (batch_id, supplier),
+        )]
+        counted = sum(
+            payload["accepted"]
+            for (text,) in self.conn.execute(
+                "SELECT payload FROM stage_events WHERE batch_id = ? AND stage = 'normalise'", (batch_id,))
+            if (payload := provenance.from_json(text)).get("supplier") == supplier
+        )
+        return None if counted > len(keys) else keys
 
     def log_stage(self, stage: str, payload: dict) -> None:
         if self._batch_id is None:
@@ -359,6 +389,6 @@ def _record(states: dict[str, dict]) -> ArticleRecord:
             source=Source(**state["source"]),
             kind=FieldKind(state["kind"]),
             confidence=state["confidence"],
-            raw=state.get("raw"),
+            raw=PriceCells(**raw) if isinstance(raw := state.get("raw"), dict) else raw,
         )
     return ArticleRecord(**values)
