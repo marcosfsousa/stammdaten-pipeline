@@ -83,6 +83,7 @@ The hour-20 review is done (01.–02.11.2026, held early at 15.5 h, sittings not
 6. A demo walkthrough.
 - An update of the results report is reserved and taken last.
 - Deferred past the box: rollback, JUNG, threshold calibration, and a prompt version with sample values.
+- *Since 16.11.2026:* D36 replaces this order, the reservation and "no extension" (see "End of box" below).
 - **D34** applies to every Supplier: a repeated header gets its column letter appended (`Palette Menge [Z]`), and the Exporter converts `g`/`kg` weights to kg and `ST` to `Stk`.
 - **D35** holds Kaiser's rules. Manufacturer and manufacturer part number are missing; the 24 rows with a duplicated article number and the 2 `auf Anfrage` rows are Rejections. The forecast on the reference copy is 5,149 of 5,175 rows accepted.
 
@@ -192,18 +193,17 @@ Weeks 3–4, ninth sitting (13.11.2026). #62 is done (PR #89), in 1.5 h against 
 - **Tests:** 1,099 pass locally with V0926, B and Kaiser present. CI: 1,091 passed, 8 skipped.
 - **Line endings:** every text file is LF, and nothing normalises a CRLF on commit (no `.gitattributes` rule, `core.autocrlf` false). Python's `write_text` on Windows writes CRLF. In this shell `grep -c $'\r'` miscounts, so count `b"\r\n"` in bytes.
 
-**Next:** work is taken in the order below, which is D33's order as amended on 11.11.2026, not by issue number. Blocking edges are "blocked by" links. #69 is taken only once the reservation applies (D33).
-- Test suite first (D33 amendment of 11.11.2026): #70 test-suite integrity and #71 regression tests for the `failed` close (rule 5) are done.
-- Kaiser: #58 reader rename, #59 Exporter unit tables (D34), #60 fetch and pins, #61 ground truth and #62 Kaiser in the eval are done.
-- Repeated proposals: **#63 seed parameter and seed check is next**, then #64 header-order repeats, with A, B and Kaiser. For #63:
+End of box (16.11.2026, D36). The box ended on its calendar end date, held outside the repository, with 23.0 h logged of 40 h. One extension runs until 40 logged hours in total or one week after that end date, whichever comes first, and there is no second one. Only the calendar end moves: D2's 40 h cap is unchanged. D36 replaces D33's order, its reservation for the results report and its "no extension". `docs/results.md` stays as written at plan session 10, with a pointer note at its top.
+
+**Next:** the extension (D36). Its scope is the demo walkthrough and its blocking chain, taken in this order:
+- **#66 provenance fixes is next**, then #67 the log report, then #68 the demo walkthrough. Blocking edges are "blocked by" links. #68 keeps its closed links to #56 and #57.
+- At the end, whatever runs is the demo.
+- **Deferred, not dropped:** #63, #64, #65 and #69 carry the `deferred` label instead of `ready-for-agent`. Don't take them. Notes for #63 when it comes back:
   - Its "request bytes unchanged at seed 14" now includes `max_completion_tokens` 8,192.
   - Nothing has yet measured whether one request sent twice gives the same answer. A's two samples (29.10, 13.11) differed, but under different requests. How #63's pair of calls separates a seed effect from that variation is open.
-- #65 schema drift detection (its blocker, #58, is closed).
-- Log report: #66 provenance fixes, #67 the report.
-- #68 demo walkthrough.
-- #69 results report update, reserved and taken last.
+- Done before the extension: #70, #71 and #58–#62 (D33 as amended on 11.11.2026).
 
-The next review is at 30 logged hours, or earlier once slip reaches 2 h (D18).
+No review fires in the extension: neither the hour-30 review nor the 2 h slip trigger applies (D36). The end-of-extension outcome replaces both, and the 40 h cap still binds.
 
 **For reference:**
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.
@@ -252,7 +252,7 @@ Status of the spec's open questions [OQ1–14]:
 - **Tests (D16):** strict TDD on the critical path — a bug there could change a value in the Ameise CSV, a log record or an eval number. LLM output quality is measured in `eval/`, never tested.
 - **Ground truth for A (D18):** the author types every value from V0926; the agent supplies an empty template and selection criteria, never a row or a value.
 - **Branches and PRs:** no commits straight to `main`. Each piece of work gets a branch off `main` named `type/N-short-slug`, where type is `issue`, `fix` or `chore` and N is the issue number when there is one (e.g. `issue/2-repo-skeleton`). Docs that belong to the work, such as a decision amendment, go on the same branch as their own commit; a standalone doc edit gets its own `chore/` branch. The agent reviews the PR (`/review-pr`) and fixes findings with the owner's OK; the owner merges, with a merge commit. If anything about this is unclear, ask instead of assuming.
-- **Timelog (D18):** one row per sitting in `docs/timelog.md`. Review at every 10 logged hours, or once slip reaches 2 h. Decisions from a review go into `docs/decisions.md`.
+- **Timelog (D18):** one row per sitting in `docs/timelog.md`. Review at every 10 logged hours, or once slip reaches 2 h; neither applies in the extension (D36). Decisions from a review go into `docs/decisions.md`.
 
 ## MS-61 session log
 When Marcos asks for the MS-61 comment, follow `docs/session-log.md`. Draft only; never post to Linear.
