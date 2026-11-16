@@ -195,8 +195,27 @@ Weeks 3–4, ninth sitting (13.11.2026). #62 is done (PR #89), in 1.5 h against 
 
 End of box (16.11.2026, D36). The box ended on its calendar end date, held outside the repository, with 23.0 h logged of 40 h. One extension runs until 40 logged hours in total or one week after that end date, whichever comes first, and there is no second one. Only the calendar end moves: D2's 40 h cap is unchanged. D36 replaces D33's order, its reservation for the results report and its "no extension". `docs/results.md` stays as written at plan session 10, with a pointer note at its top.
 
+Extension, first sitting (16.11.2026). #66 is done (PR #94), in 0.5 h against its half session. Both provenance gaps the hour-20 review found are closed (D24 and D31 amendments of 16.11.2026).
+- **Accepted keys:** a new table, `accepted_records` (batch, Supplier, supplier article number).
+  - `Store.upsert` writes the key in the same savepoint as the record's fields, even when no field changed.
+  - `Store.accepted_keys(batch_id, supplier)` returns the keys in order. A batch from before #66 returns `None` (not recorded): its `normalise` events count more accepted rows than are stored. A batch that accepted nothing returns `[]`.
+  - The run exports from the stored list, not its own set. A store gains the table on open.
+- **Price cells:** every accepted price's `raw` is a `PriceCells(price, per, per_column)` (`record.py`). It is stored as JSON `{"price", "per", "per_column"}`, so a number cell stays apart from a text cell.
+  - `per` and `per_column` are both `null` when the mapping has no Preiseinheit column. The price cell's own column and row are its `source`.
+  - Only `net_purchase_price` holds `PriceCells`. A repaired GTIN keeps its single cell (D31), and a field copied from the price with `same_as` takes no cells along.
+- **The one-time rewrite (ruled):** a price stored before #66 has no `raw`, so the first run after #66 stores every price again, with the same value and its cells, under its own batch. On a scratch copy of the author's store, A's first run wrote 30,900 such `upsert` provenance records, and the second wrote none. The author's own `out/stammdaten.sqlite` has not run since #66, so its first run per Supplier will do this. **#67 must show such an update as cells recorded, not as a price change.**
+- **Anchors:**
+  - The eval with no LLM step, run before and after, gave byte-identical CSVs for A, B and Kaiser.
+  - Stored keys equal the `normalise` counts (`sqlite3` CLI) and the CSVs' article numbers.
+  - Every stored price has its cells. A sample of 50 per Supplier equals the raw sheet XML.
+  - 1,130 tests pass locally with V0926, B and Kaiser present. CI: 1,122 passed, 8 skipped.
+- **Review** (standard): sound. Two nits were left as is: `stage_events` has no index on `batch_id`, and a price set `same_as gtin` now fails with a `TypeError` message as well (it already failed on the type check).
+
 **Next:** the extension (D36). Its scope is the demo walkthrough and its blocking chain, taken in this order:
-- **#66 provenance fixes is next**, then #67 the log report, then #68 the demo walkthrough. Blocking edges are "blocked by" links. #68 keeps its closed links to #56 and #57.
+- **#67 the log report is next**, then #68 the demo walkthrough. #66 is done. Blocking edges are "blocked by" links. #68 keeps its closed links to #56 and #57.
+- **#67 starts with a ruling on the report's language** (German would amend D15). The issue asks for the chain behind one exported article's `Netto-EK`:
+  - What holds now: file, sheet, cell (`article_fields.source`), raw cells (`PriceCells`), and the batch that wrote the value. The mapping version and who confirmed it come from that batch's `mapping` event. Whether the article was in a given run comes from `accepted_keys`.
+  - What can't be stated, so the report says so: the rule applied (no rule ID, and runs record no commit). An unchanged field also keeps the batch that first wrote it, so the trail names that run's file and mapping.
 - At the end, whatever runs is the demo.
 - **Deferred, not dropped:** #63, #64, #65 and #69 carry the `deferred` label instead of `ready-for-agent`. Don't take them. Notes for #63 when it comes back:
   - Its "request bytes unchanged at seed 14" now includes `max_completion_tokens` 8,192.
