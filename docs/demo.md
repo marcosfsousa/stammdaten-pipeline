@@ -15,7 +15,7 @@ It doesn't show, and the presenter shouldn't claim:
 
 - **That a run can be undone.** Every write carries its run's batch ID, but there is no rollback command (D7, D33). Rule 5 is still the thin version.
 - **What the buyer pays.** `Netto-EK` holds the price from the price list: for A its list price, which its header states, and for Kaiser the price per `Preismengeneinheit` with no metal surcharge added (D20, D35). Neither is what a buyer pays.
-- **That the model's proposal is reproducible.** One proposal is one sample (D28). A live proposal may differ from the recorded one.
+- **That the model's proposal is reproducible.** One proposal is one sample (`docs/results.md`, *Limits*). A live proposal may differ from the recorded one.
 - **That the eval measures real mess.** The eval measures only the mess planted in B, and price accuracy on B only (D16, D27). The numbers are in `docs/eval-baseline.md`, and their limits in `docs/results.md`.
 
 ## Before the demo
@@ -38,21 +38,25 @@ A runs on its mapping file (`src/stammdaten/suppliers/wago_v0926.toml`), confirm
 
 - **First import** (10.11.2026): `30890 Artikel importiert!`, `10 Artikel aktualisiert!` (the 10 rows imported first). Wawi then held 30,900 of A's articles, every exported field stored as written, except 676 empty weights, stored as 0, and 21 names longer than 255 characters, cut. The Exporter now warns about both: the run above logs 676 empty-weight warnings and 21 `name.cut_at_255` warnings, the same counts.
 - **Second import of a byte-identical CSV** (11.11.2026): 0 imported, 30,900 updated, and Wawi still held 30,900 articles.
-- **What Wawi needed first:** the company's country stored as `Deutschland` instead of `Germany`, a default category in the Ameise template, and the Supplier and Manufacturer created by hand (*Wawi setup for the import*).
+- **What Wawi needed first** (*Wawi setup for the import*):
+  - **The country, stored by name.** The company's and the default warehouse's country were both changed from `Germany` to `Deutschland`. The warehouse change alone didn't remove the defect, and the company change alone was never tested, so whether it would have is UNCONFIRMED.
+  - **A category.** Wawi had none, so every row was refused until `Import WAGO` was created and set as the template's default category.
+  - **Supplier and Manufacturer.** `WAGO GmbH` was created by hand as both, with placeholders for the supplier's postal code and city. Whether Ameise matches the Manufacturer's name case-sensitively is UNCONFIRMED.
+  - **A database login.** Ameise connects as the SQL login `ameise_test` (`db_owner` on `eazybusiness`), because the `sa` password wasn't known.
 
 ## 2. Kaiser: a real price list, proposed by the model, confirmed by a human
 
 Kaiser's price list has 57 columns. In the walkthrough its mapping comes from the store, not from a file: the model proposes a field for every column, and a named human confirms.
 
-**Propose.** One call to the pinned model, with the headers only and no cell values:
+**Propose.** One call to the pinned model on Groq's hosted API (D14). It sends the headers only, never a cell value (D29): a fixed instruction naming the record's 10 fields, then `"Column headers: " + json.dumps(headers, ensure_ascii=False)` (`messages()` in `src/stammdaten/propose.py`). The rows stay on the machine, and Confidence is computed from them after the answer comes back:
 
 ```sh
-python -m stammdaten.propose --supplier Kaiser --input input/Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx --db out/demo/stammdaten.sqlite
+python -m stammdaten.propose --supplier Kaiser --by <name> --input input/Excel_DE-Kaiser-Preisdaten_2026-07-01.xlsx --db out/demo/stammdaten.sqlite
 ```
 
 It prints a Mapping Proposal per column, highest Confidence first. Confidence is the share of the column's cells that pass the proposed field's checks, computed by code. The model's own self-report is printed but not used. For text fields, Confidence measures only how often the column is filled (D29).
 
-**The proposal is one sample.** Proposals aren't reproducible yet: whether the same request gives the same answer was never measured, and the issue that would measure it (#63) is deferred. So the live proposal is one sample and may differ from the recorded one, the proposal the model returned on 13.11.2026, which had all 57 columns right. Any difference from Kaiser's confirmed version 1 (`src/stammdaten/suppliers/kaiser_2026-07-01.toml`) is corrected during the confirmation, by typing the field from that file instead of pressing Enter. The counts below (5,175 / 5,149 / 26 / 36) hold only for a mapping equal to version 1.
+**The proposal is one sample.** Proposals aren't shown to be reproducible: whether the same request gives the same answer was never measured, and no issue measures it yet. The deferred seed check (#63) asks a different question, whether another seed changes the answer. So the live proposal is one sample and may differ from the recorded one, the proposal the model returned on 13.11.2026, which had all 57 columns right. Any difference from Kaiser's confirmed version 1 (`src/stammdaten/suppliers/kaiser_2026-07-01.toml`) is corrected during the confirmation, by typing the field from that file instead of pressing Enter. The counts below (5,175 / 5,149 / 26 / 36) hold only for a mapping equal to version 1.
 
 **Confirm.**
 
@@ -129,7 +133,7 @@ The report names these itself (D37):
 - how a value is written in the CSV (the decimal comma), which the Exporter decides;
 - for an article a run didn't accept, which Rejection hit it, because Rejections name the row, not the article.
 
-Deferred past the box (D33, D36): a rollback command, schema drift detection, repeated proposals to measure the mapping as a range, and JUNG as a fourth Supplier.
+Deferred past the box (D33, D36): a rollback command, schema drift detection, the seed check (#63: whether another seed changes a proposal at temperature 0; whether the same request gives the same answer stays unmeasured), repeated proposals to measure the mapping as a range, and JUNG as a fourth Supplier.
 
 ## Presenting in German
 
@@ -161,4 +165,5 @@ Presentation guidance only: D15 keeps the docs in English, and these phrasings f
 - anything that says what the buyer pays: *Ihr Einkaufspreis*, *was Sie zahlen*, *Ihr Preis*, *Nettopreis* (D35);
 - *die KI hat zugeordnet* or *die KI entscheidet*: the model proposes, a named human confirms (*vorgeschlagen*, *bestätigt von*);
 - *alle Werte geprüft* or *fehlerfrei*: the checks are format rules, and for text fields Confidence measures only how often a column is filled;
-- *immer gleich* or *reproduzierbar* about the proposal: one proposal is one sample.
+- *immer gleich* or *reproduzierbar* about the proposal: one proposal is one sample;
+- *die Daten bleiben im Haus* or *in der EU*: the proposal call goes to Groq's hosted API (D14). It sends the column headers and a fixed instruction naming the record's fields, never a cell value (D29), and the run itself makes no call. The repo records nothing about where Groq processes or keeps a request. Where the model runs for a client is settled per project (spec OQ7; D14 notes that the same open-weight model could run locally). Instead: *Für die Demo geht nur die Kopfzeile der Preisliste an einen externen Dienst, keine Werte. Wo das Modell in einem Projekt läuft, legen wir am Anfang fest.*
