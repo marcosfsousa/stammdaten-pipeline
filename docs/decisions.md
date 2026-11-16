@@ -242,7 +242,7 @@ Client work runs in a separate clone of this repository; the client's files and 
 
 - Alternatives: never spend weeks 3–4 on MVP work; finish the MVP whatever it takes.
 - Reason: the DoD is the portfolio piece's required core. A report that names its gaps at the cap is honest, and an extended box isn't a box.
-- *Amended 16.11.2026:* the box was extended once at its end date; see D36.
+- *Amended 16.11.2026:* the box was extended once at its end date, and its review triggers don't apply in the extension; see D36.
 
 ## 19.10.2026: Plan session 1
 
@@ -663,7 +663,7 @@ Total: 9–9.5 sessions (18–19 plan hours) with item 1 at its full box, the re
   - **Hours:** both count in this review's slip at their own figure, 0.5 session (1.0 h) each, like a D33 issue. The total becomes 10–10.5 sessions (20–21 plan hours), up to 1 h over the 20 plan hours. The finished items have covered that so far: 3.25 h logged against 6.0 plan hours for #56–#59, so slip is −2.75 h. If hours still run out, the reservation rule above stops the order, as before, and the cut falls on the end of the list.
   - Alternative: #70 first, and #71 just before #62.
   - Reason against: #71 is as cheap, and it protects the eval code that #62 and #64 extend.
-- *Amended 16.11.2026:* the order, the reservation and "no extension" are replaced by D36. #63, #64, #65 and #69 are deferred, not dropped.
+- *Amended 16.11.2026:* the order, the reservation and "no extension" are replaced by D36, and neither the hour-30 review nor the 2 h early review applies in the extension. #63, #64, #65 and #69 are deferred, not dropped.
 
 **Also:** `docs/sources.md` line 49 is corrected on a `chore/` branch. The weight unit is in column AC (`Einzelgewicht-Einheit`), holding `G`, `KG` or empty (36 rows, which have no weight); column G is Preisgruppe.
 
