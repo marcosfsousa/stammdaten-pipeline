@@ -133,4 +133,4 @@ The measured numbers are in `docs/eval-baseline.md`, and what they show and don'
 
 ## Before the repo goes public
 
-- [ ] Run the data-file check over the whole git history, every commit on every branch, not just the current tree (D16).
+- [x] Run the data-file check over the whole git history, every commit on every branch, not just the current tree (D16). Done on 14.12.2026: the script's `is_blocked` was applied to every path of every commit reachable from a local or GitHub ref, and none is blocked. One probe commit, `cbdf3ac` (synthetic, 16 bytes, made to prove the guard blocks it), is still served by GitHub without a branch. It is accepted.
