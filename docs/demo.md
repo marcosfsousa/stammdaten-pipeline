@@ -1,6 +1,6 @@
 # Demo walkthrough
 
-A walkthrough of what this project can show, for someone presenting it. It runs three Suppliers on this machine, in a store of its own, and points to the record wherever a claim isn't shown live. It was the extension's goal (D36, #68).
+A walkthrough of what this project can show, for someone presenting it. It runs three Suppliers on this machine, in a store of its own, and points to the record wherever a claim isn't shown live. It was written as the closing piece of the project's planned work (D36, #68).
 
 ## What it shows, and what it doesn't
 
@@ -21,7 +21,7 @@ It doesn't show, and the presenter shouldn't claim:
 ## Before the demo
 
 1. Setup as in the README: steps 1 (environment), 4 (V0926), 5 (Kaiser), 6 (B) and 8 (the Groq key in `.env`, for Kaiser's proposal).
-2. The walkthrough uses its own store, `out/demo/stammdaten.sqlite`, and writes its CSVs to `out/demo/`. Every command below names them, so your own `out/stammdaten.sqlite` and the CSVs in `out/` are never touched. If `out/demo/` is left from a rehearsal, move it aside first: Kaiser's confirmation is refused in a store where Kaiser is already confirmed (rule 7).
+2. The walkthrough uses its own store, `out/demo/stammdaten.sqlite`, and writes its CSVs to `out/demo/`. Every command below names them, so the default store, `out/stammdaten.sqlite`, and the CSVs in `out/` are never touched. If `out/demo/` is left from a rehearsal, move it aside first: Kaiser's confirmation is refused in a store where Kaiser is already confirmed (rule 7).
 3. Wawi isn't needed. The import is shown from the record.
 
 Commands are written for the repo root, with the virtual environment active. Replace `<name>` with the presenter's name: a run without `--by` is logged under the computer's user name, and the report shows that name. Run `confirm` and `review` in a terminal of their own, since they ask questions.
@@ -41,8 +41,8 @@ A runs on its mapping file (`src/stammdaten/suppliers/wago_v0926.toml`), confirm
 - **What Wawi needed first** (*Wawi setup for the import*):
   - **The country, stored by name.** The company's and the default warehouse's country were both changed from `Germany` to `Deutschland`. The warehouse change alone didn't remove the defect, and the company change alone was never tested, so whether it would have is UNCONFIRMED.
   - **A category.** Wawi had none, so every row was refused until `Import WAGO` was created and set as the template's default category.
-  - **Supplier and Manufacturer.** `WAGO GmbH` was created by hand as both, with placeholders for the supplier's postal code and city. Whether Ameise matches the Manufacturer's name case-sensitively is UNCONFIRMED.
-  - **A database login.** Ameise connects as the SQL login `ameise_test` (`db_owner` on `eazybusiness`), because the `sa` password wasn't known.
+  - **Supplier and Manufacturer.** `WAGO GmbH` was created by hand as both; the supplier dialog's required postal code and city were filled with test values. Whether Ameise matches the Manufacturer's name case-sensitively is not confirmed.
+  - **A database login.** Ameise connects as a dedicated SQL login, `ameise_test`, with `db_owner` on `eazybusiness`.
 
 ## 2. Kaiser: a real price list, proposed by the model, confirmed by a human
 
@@ -56,7 +56,7 @@ python -m stammdaten.propose --supplier Kaiser --by <name> --input input/Excel_D
 
 It prints a Mapping Proposal per column, highest Confidence first. Confidence is the share of the column's cells that pass the proposed field's checks, computed by code. The model's own self-report is printed but not used. For text fields, Confidence measures only how often the column is filled (D29).
 
-**The proposal is one sample.** Proposals aren't shown to be reproducible: whether the same request gives the same answer was never measured, and no issue measures it yet. The deferred seed check (#63) asks a different question, whether another seed changes the answer. So the live proposal is one sample and may differ from the recorded one, the proposal the model returned on 13.11.2026, which had all 57 columns right. Any difference from Kaiser's confirmed version 1 (`src/stammdaten/suppliers/kaiser_2026-07-01.toml`) is corrected during the confirmation, by typing the field from that file instead of pressing Enter. The counts below (5,175 / 5,149 / 26 / 36) hold only for a mapping equal to version 1.
+**The proposal is one sample.** Proposals aren't shown to be reproducible: whether the same request gives the same answer was never measured, and no planned work measures it yet. The deferred seed check (#63) asks a different question, whether another seed changes the answer. So the live proposal is one sample and may differ from the recorded one, the proposal the model returned on 13.11.2026, which had all 57 columns right. Any difference from Kaiser's confirmed version 1 (`src/stammdaten/suppliers/kaiser_2026-07-01.toml`) is corrected during the confirmation, by typing the field from that file instead of pressing Enter. The counts below (5,175 / 5,149 / 26 / 36) hold only for a mapping equal to version 1.
 
 **Confirm.**
 
@@ -96,7 +96,7 @@ B is synthetic, generated from a seed with planted mess (D27), so its values can
 python -m stammdaten run --supplier B --by <name> --input input/supplier_b/B-Preisliste-seed13.xlsx --pin src/stammdaten/eval/ground_truth/supplier_b.source.toml --mapping src/stammdaten/suppliers/supplier_b.toml --db out/demo/stammdaten.sqlite --out out/demo/supplier_b_ameise.csv
 ```
 
-It prints 400 read, 361 accepted, 34 rejected, 5 held, 361 written, and the `review` command to run next. That printed command has no `--db`, so it would open your own store: use the one below. The 5 held rows have a GTIN stored as a number that lost its leading zero. A rule pads it back to 13 digits, but the check digit can't confirm the padding, so a human decides (D31). Held rows are neither stored nor exported.
+It prints 400 read, 361 accepted, 34 rejected, 5 held, 361 written, and the `review` command to run next. The printed command names the demo store; it is the one below. The 5 held rows have a GTIN stored as a number that lost its leading zero. A rule pads it back to 13 digits, but the check digit can't confirm the padding, so a human decides (D31). Held rows are neither stored nor exported.
 
 ```sh
 python -m stammdaten review --supplier B --by <name> --db out/demo/stammdaten.sqlite
@@ -133,37 +133,4 @@ The report names these itself (D37):
 - how a value is written in the CSV (the decimal comma), which the Exporter decides;
 - for an article a run didn't accept, which Rejection hit it, because Rejections name the row, not the article.
 
-Deferred past the box (D33, D36): a rollback command, schema drift detection, the seed check (#63: whether another seed changes a proposal at temperature 0; whether the same request gives the same answer stays unmeasured), repeated proposals to measure the mapping as a range, and JUNG as a fourth Supplier.
-
-## Presenting in German
-
-Presentation guidance only: D15 keeps the docs in English, and these phrasings follow D15, D33 and D35 rather than adding rules.
-
-**Terms to use, as the log report writes them:**
-
-| English (`CONTEXT.md`) | In the report |
-|---|---|
-| Supplier | Lieferant |
-| run (one Batch) | Lauf |
-| Supplier Mapping | Lieferanten-Zuordnung, Zuordnung; *Version n, bestätigt von …* |
-| Mapping Proposal | Zuordnungsvorschlag; *Vorgeschlagen vom Sprachmodell …* |
-| Confidence | Konfidenz |
-| Value Review | Werteprüfung; *zur Werteprüfung zurückgehalten* |
-| accepted / Rejection | übernommen / abgelehnt |
-| Field Kind | Art des Werts: *unverändert aus der Datei übernommen*, *durch eine Regel abgeleitet*, *aus einer Nachschlagetabelle* |
-| the export check | Exportprüfung |
-| the CSV | Ameise-Datei |
-| the report | Herkunftsbericht, *Erstellt vom Programm aus dem Protokoll der Pipeline, ohne Sprachmodell.* |
-
-**Wawi and Ameise, as they name things:** *Artikelstammdaten* (the import type), *Artikelnummer (Lieferant)* (the match key), *Vorlage*, *Standardwerte*, *Testlauf*, the column `Netto-EK`, and the import log's `… Artikel importiert!` and `… Artikel aktualisiert!`.
-
-**The price.** Say *der Preis aus der Preisliste*, which Wawi stores in the field `Netto-EK`. For A, *Listenpreis* is right, because A's header says so. For Kaiser, add that no metal surcharge is included (*ohne Metallzuschlag*). `Netto-EK` is Wawi's field name, so name the field without making it a claim: *landet im Feld Netto-EK*, not *Ihr Netto-EK*.
-
-**Avoid:**
-
-- anything that says a run can be undone: *rückgängig machen*, *zurücksetzen*, *zurückrollen*, *Rollback*, *wiederherstellen* (D33);
-- anything that says what the buyer pays: *Ihr Einkaufspreis*, *was Sie zahlen*, *Ihr Preis*, *Nettopreis* (D35);
-- *die KI hat zugeordnet* or *die KI entscheidet*: the model proposes, a named human confirms (*vorgeschlagen*, *bestätigt von*);
-- *alle Werte geprüft* or *fehlerfrei*: the checks are format rules, and for text fields Confidence measures only how often a column is filled;
-- *immer gleich* or *reproduzierbar* about the proposal: one proposal is one sample;
-- *die Daten bleiben im Haus* or *in der EU*: the proposal call goes to Groq's hosted API (D14). It sends the column headers and a fixed instruction naming the record's fields, never a cell value (D29), and the run itself makes no call. The repo records nothing about where Groq processes or keeps a request. Where the model runs for a client is settled per project (spec OQ7; D14 notes that the same open-weight model could run locally). Instead: *Für die Demo geht nur die Kopfzeile der Preisliste an einen externen Dienst, keine Werte. Wo das Modell in einem Projekt läuft, legen wir am Anfang fest.*
+Deferred beyond the project's planned scope (D33, D36): a rollback command, schema drift detection, the seed check (#63: whether another seed changes a proposal at temperature 0; whether the same request gives the same answer stays unmeasured), repeated proposals to measure the mapping as a range, and JUNG as a fourth Supplier.

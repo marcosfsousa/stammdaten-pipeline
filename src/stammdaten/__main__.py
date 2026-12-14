@@ -21,6 +21,7 @@ from stammdaten.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
+DEFAULT_DB = ROOT / "out/stammdaten.sqlite"
 
 
 def main(argv: list[str] | None = None, *, ask=input) -> int:
@@ -35,7 +36,7 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
                          help="a mapping file a human confirmed")
     mapping.add_argument("--stored-mapping", action="store_true",
                          help="the mapping already confirmed in the store, e.g. by `confirm`")
-    r.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    r.add_argument("--db", type=Path, default=DEFAULT_DB)
     r.add_argument("--out", type=Path, default=ROOT / "out/wago_v0926_ameise.csv")
     r.add_argument("--currency", default="EUR")
     r.add_argument("--by", default=getpass.getuser(), help="who started the run")
@@ -46,16 +47,16 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     c.add_argument("--supplier", required=True)
     c.add_argument("--by", required=True, help="the human confirming the mapping (rule 7)")
     c.add_argument("--proposals", help="the proposal batch; default: the Supplier's latest finished one")
-    c.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    c.add_argument("--db", type=Path, default=DEFAULT_DB)
     v = commands.add_parser("review", help="decide each GTIN the Supplier's latest run repaired")
     v.add_argument("--supplier", required=True)
     v.add_argument("--by", required=True, help="the human deciding (D31)")
-    v.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    v.add_argument("--db", type=Path, default=DEFAULT_DB)
     g = commands.add_parser("report", help="where a run's values came from, for an owner (German)")
     g.add_argument("--supplier", required=True)
     g.add_argument("--batch", help="the run; default: the Supplier's latest finished one")
     g.add_argument("--article", help="a supplier article number: trace its Netto-EK")
-    g.add_argument("--db", type=Path, default=ROOT / "out/stammdaten.sqlite")
+    g.add_argument("--db", type=Path, default=DEFAULT_DB)
     g.add_argument("--out", type=Path, help="write the report to this file (UTF-8) instead of printing it")
     args = parser.parse_args(argv)
     if args.command == "eval":
@@ -84,8 +85,20 @@ def main(argv: list[str] | None = None, *, ask=input) -> int:
     print(f"Ameise CSV: {result.out_path}")
     if result.held:
         print(f"{result.held} row(s) wait for Value Review and are not in the CSV: "
-              f"python -m stammdaten review --supplier {args.supplier} --by <name>, then run again.")
+              f"{review_hint(args.supplier, args.db)}, then run again.")
     return 0
+
+
+def review_hint(supplier: str, db: Path) -> str:
+    """The `review` command for a run's held rows. It names the run's store
+    unless that is the default, so followed as printed it decides the rows the
+    run held. The path is written with forward slashes, which every shell on
+    Windows passes through as they stand, and quoted if it holds a space."""
+    command = f"python -m stammdaten review --supplier {supplier} --by <name>"
+    if db == DEFAULT_DB:
+        return command
+    path = db.as_posix()
+    return f'{command} --db "{path}"' if any(c.isspace() for c in path) else f"{command} --db {path}"
 
 
 def _confirm(args, ask) -> int:
