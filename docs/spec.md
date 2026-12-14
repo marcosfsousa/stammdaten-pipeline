@@ -134,7 +134,7 @@ Discuss these together before the increment that needs the answer.
 2. **Ameise validation depth.** Validate against the documented format only, or install a local JTL-Wawi test instance and prove a real import? Recommendation: try the install, time-boxed to half a day. A real import is the strongest claim the demo can make. If the install drags on, fall back to the documented format.
 3. **How mappings are proposed.** A synonym table first with the LLM only for unknown columns, or the LLM proposing everything with the table as a check?
 4. **What confidence means here.** Rule outcomes, model self-report, agreement between two runs or two models, or a mix. It has to be defined and then tested for whether it predicts errors.
-5. **Review step.** A minimal local web page, a CLI, or batched email approval as in the original concept? It should stay deliberately plain either way.
+5. **Review step.** A minimal local web page, a CLI, or batched approval by email? It should stay deliberately plain either way.
 6. **Storage.** SQLite for the demo, Postgres later? No vector database in the first version. Revisit only if fuzzy matching becomes necessary, see question 10.
 7. **Models.** Hosted API, local open-weight models, or both behind one interface? This affects cost, setup and the data-privacy story for clients.
 8. **Sample data.** Which manufacturers and product category? Price lists and datasheets are the manufacturers' copyrighted files, so how are they fetched and kept out of the public repo?
@@ -149,4 +149,4 @@ Discuss these together before the increment that needs the answer.
 
 - Decisions go into `docs/decisions.md` with date, alternatives and reason.
 - If implementation shows the spec is wrong, amend the spec first, in its own commit.
-- A `CLAUDE.md` at the repo root holds the goal, the hard rules and the open questions, and is updated at the end of each session.
+- A `CLAUDE.md` at the repo root holds the goal, the hard rules and the open questions.
