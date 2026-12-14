@@ -6,12 +6,15 @@ run's counts; a second round makes zero LLM calls."""
 
 import csv
 import json
+import shlex
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from stammdaten import propose
-from stammdaten.__main__ import main
+import stammdaten.__main__ as cli
+from stammdaten.__main__ import DEFAULT_DB, main, review_hint
 from stammdaten.eval import generator_b
 from stammdaten.record import FIELDS
 from stammdaten.store import Store
@@ -149,3 +152,50 @@ def test_b_runs_end_to_end_and_a_second_round_makes_no_llm_call(b):
     assert len(store.mappings("B")) == 1
     assert run_events(store, "value_review_pending") == []
     store.conn.close()
+
+
+def printed_review_command(out: str) -> list[str]:
+    """The `review` command a run prints for its held rows, split as a shell would."""
+    [line] = [line for line in out.splitlines() if "python -m stammdaten review" in line]
+    command = line.split(": ", 1)[1].removesuffix(", then run again.")
+    words = shlex.split(command)
+    assert words[:3] == ["python", "-m", "stammdaten"]
+    return words[3:]
+
+
+def test_the_review_command_a_run_prints_reviews_that_runs_store(b, tmp_path, capsys, monkeypatch):
+    """Followed as printed, the hint opens the store the run used, not the default
+    store: the held rows are decided there and the next run holds none."""
+    workbook, _, out = b
+    monkeypatch.setattr(cli, "DEFAULT_DB", tmp_path / "default" / "stammdaten.sqlite")  # never the real one
+    db = tmp_path / "a store" / "stammdaten.sqlite"  # not the default, with a space
+    assert propose_b(workbook, db) == 0 and confirm_b(db) == 0
+    capsys.readouterr()
+    assert run_b(workbook, db, out / "one.csv") == 0
+    argv = printed_review_command(capsys.readouterr().out)
+    store = Store.open(db)
+    held = sorted(e.payload["supplier_article_number"] for e in run_events(store, "value_review_pending"))
+    store.conn.close()
+    assert len(held) == 5
+
+    argv = [w.replace("<name>", "marcos") for w in argv]
+    human = Reviewer(**{a: "a" for a in held}, **{f"Record {len(held)} decisions as marcos? [y/N]": "y"})
+    assert main(argv, ask=human) == 0
+    assert run_b(workbook, db, out / "two.csv") == 0
+    store = Store.open(db)
+    assert run_events(store, "value_review_pending") == []
+    store.conn.close()
+
+
+@pytest.mark.parametrize("db", [DEFAULT_DB, Path("out/demo/stammdaten.sqlite"), Path("C:/a b/stammdaten.sqlite")],
+                         ids=["default", "relative", "with a space"])
+def test_the_review_hint_names_the_runs_store(db, monkeypatch):
+    """The hint parses, with the real parser, to the store the run used; the
+    default store is left implicit."""
+    seen = {}
+    monkeypatch.setattr(cli, "_review", lambda args, ask: seen.setdefault("db", args.db) and 0)
+    words = shlex.split(review_hint("B", db))
+    assert words[:3] == ["python", "-m", "stammdaten"]
+    main([w.replace("<name>", "marcos") for w in words[3:]])
+    assert Path(seen["db"]) == Path(db)
+    assert ("--db" in words) == (db != DEFAULT_DB)
