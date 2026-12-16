@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
   <title id="t">Ablauf: von der Lieferantendatei zum Import in JTL-Wawi</title>
-  <desc id="d">Neun Schritte. Zwei davon macht ein Mensch: die Zuordnung der Spalten bestätigen und unsichere Werte entscheiden. Jeder Schritt wird protokolliert.</desc>
+  <desc id="d">Neun Schritte. Ein Mensch trifft zwei Entscheidungen, er bestätigt die Zuordnung der Spalten und entscheidet über unsichere Werte, und er startet den Import. Bis zur Ameise-Datei wird jeder Schritt protokolliert.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 z" fill="#6b7a8c"/>
@@ -52,7 +52,7 @@
   <g transform="translate(60 494)">
     <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
     <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">4</text>
-    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Programm prüft den Vorschlag</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Programm bewertet den Vorschlag</text>
     <text x="110" y="82" font-size="28" fill="#4a5868">an allen Werten der Spalte (Konfidenz)</text>
   </g>
   <!-- 5 human -->
@@ -92,13 +92,13 @@
     <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
     <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">9</text>
     <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Import in JTL-Wawi</text>
-    <text x="110" y="82" font-size="28" fill="#4a5868">mit JTL-Ameise</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">von Hand mit JTL-Ameise</text>
   </g>
 
   <!-- log band -->
   <g transform="translate(60 1232)">
     <rect width="960" height="86" rx="16" fill="#1c2733"/>
-    <text x="40" y="38" font-size="32" font-weight="700" fill="#ffffff">Jeder Schritt wird protokolliert</text>
+    <text x="40" y="38" font-size="32" font-weight="700" fill="#ffffff">Bis zur Ameise-Datei wird jeder Schritt protokolliert</text>
     <text x="40" y="72" font-size="28" fill="#c9d3de">daraus entsteht der Herkunftsbericht</text>
   </g>
 </svg>
