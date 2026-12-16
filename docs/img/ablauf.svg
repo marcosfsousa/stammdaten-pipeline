@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Ablauf: von der Lieferantendatei zum Import in JTL-Wawi</title>
+  <desc id="d">Neun Schritte. Ein Mensch trifft zwei Entscheidungen, er bestätigt die Zuordnung der Spalten und entscheidet über unsichere Werte, und er startet den Import. Bis zur Ameise-Datei wird jeder Schritt protokolliert.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6b7a8c"/>
+    </marker>
+    <g id="person">
+      <circle cx="0" cy="-9" r="8"/>
+      <path d="M-14 16 a14 13 0 0 1 28 0 z"/>
+    </g>
+  </defs>
+
+  <rect width="1080" height="1350" fill="#f6f7f9"/>
+  <text x="60" y="88" font-size="44" font-weight="700" fill="#1c2733">Von der Preisliste nach JTL-Wawi</text>
+
+  <!-- arrows between boxes: box i spans y = 128 + i*122 .. +100 -->
+  <g stroke="#6b7a8c" stroke-width="4" marker-end="url(#arrow)">
+    <line x1="540" y1="230" x2="540" y2="246"/>
+    <line x1="540" y1="352" x2="540" y2="368"/>
+    <line x1="540" y1="474" x2="540" y2="490"/>
+    <line x1="540" y1="596" x2="540" y2="612"/>
+    <line x1="540" y1="718" x2="540" y2="734"/>
+    <line x1="540" y1="840" x2="540" y2="856"/>
+    <line x1="540" y1="962" x2="540" y2="978"/>
+    <line x1="540" y1="1084" x2="540" y2="1100"/>
+  </g>
+
+  <!-- 1 -->
+  <g transform="translate(60 128)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Lieferantendatei</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">Excel-Preisliste des Lieferanten</text>
+  </g>
+  <!-- 2 -->
+  <g transform="translate(60 250)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Datei geprüft</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">richtige Version? (SHA-256)</text>
+  </g>
+  <!-- 3 -->
+  <g transform="translate(60 372)">
+    <rect width="960" height="100" rx="16" fill="#eef3fb" stroke="#7d99c4" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">KI schlägt Zuordnung vor</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">nur Spaltenköpfe, keine Werte</text>
+    <text x="930" y="46" font-size="26" font-weight="700" fill="#3d5f99" text-anchor="end">KI</text>
+  </g>
+  <!-- 4 -->
+  <g transform="translate(60 494)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Programm bewertet den Vorschlag</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">an allen Werten der Spalte (Konfidenz)</text>
+  </g>
+  <!-- 5 human -->
+  <g transform="translate(60 616)">
+    <rect width="960" height="100" rx="16" fill="#fff3df" stroke="#c77700" stroke-width="4"/>
+    <circle cx="56" cy="50" r="28" fill="#c77700"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+    <circle cx="118" cy="50" r="26" fill="#ffffff" stroke="#c77700" stroke-width="3"/><use href="#person" x="118" y="52" fill="#c77700"/>
+    <text x="162" y="46" font-size="36" font-weight="700" fill="#1c2733">Mensch bestätigt Zuordnung</text>
+    <text x="162" y="82" font-size="28" fill="#4a5868">einmal je Lieferant</text>
+    <text x="930" y="82" font-size="26" font-weight="700" fill="#a35f00" text-anchor="end">Mensch</text>
+  </g>
+  <!-- 6 -->
+  <g transform="translate(60 738)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Werte werden geprüft</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">fehlerhafte Zeilen abgelehnt, unsichere Werte warten</text>
+  </g>
+  <!-- 7 human -->
+  <g transform="translate(60 860)">
+    <rect width="960" height="100" rx="16" fill="#fff3df" stroke="#c77700" stroke-width="4"/>
+    <circle cx="56" cy="50" r="28" fill="#c77700"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">7</text>
+    <circle cx="118" cy="50" r="26" fill="#ffffff" stroke="#c77700" stroke-width="3"/><use href="#person" x="118" y="52" fill="#c77700"/>
+    <text x="162" y="46" font-size="36" font-weight="700" fill="#1c2733">Mensch entscheidet über unsichere Werte</text>
+    <text x="162" y="82" font-size="28" fill="#4a5868">z. B. GTIN ohne führende Null</text>
+    <text x="930" y="82" font-size="26" font-weight="700" fill="#a35f00" text-anchor="end">Mensch</text>
+  </g>
+  <!-- 8 -->
+  <g transform="translate(60 982)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">8</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Ameise-Datei erstellt</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">erst nach bestandener Exportprüfung</text>
+  </g>
+  <!-- 9 -->
+  <g transform="translate(60 1104)">
+    <rect width="960" height="100" rx="16" fill="#ffffff" stroke="#9aa8b8" stroke-width="2"/>
+    <circle cx="56" cy="50" r="28" fill="#3b5b7a"/><text x="56" y="61" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">9</text>
+    <text x="110" y="46" font-size="36" font-weight="700" fill="#1c2733">Import in JTL-Wawi</text>
+    <text x="110" y="82" font-size="28" fill="#4a5868">von Hand mit JTL-Ameise</text>
+  </g>
+
+  <!-- log band -->
+  <g transform="translate(60 1232)">
+    <rect width="960" height="86" rx="16" fill="#1c2733"/>
+    <text x="40" y="38" font-size="32" font-weight="700" fill="#ffffff">Bis zur Ameise-Datei wird jeder Schritt protokolliert</text>
+    <text x="40" y="72" font-size="28" fill="#c9d3de">daraus entsteht der Herkunftsbericht</text>
+  </g>
+</svg>
