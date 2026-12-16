@@ -370,6 +370,13 @@ The Exporter translates stored Article Records into the file `docs/ameise-format
   - **Golden rows** typed by hand: `100-9A` (`g`, moved from the rejected records), `100-9B` (`KG` and `ST`), `100-9C` (`G`). `100-9D` (`lb`) keeps a `weight.unit` Rejection in the golden set.
   - **Measured on Kaiser** (11.11.2026, the reference copy in a scratch store, with the reader, `process_rows` and Exporter, under a mapping built from D35's rules): 5,149 written, 0 Rejections at export, 36 `weight.empty_becomes_zero` warnings, export validation clean. That is D35's expectation. All 5,149 written weights (5,063 `G`, 50 `KG`, 36 empty) equal the raw sheet XML's values, rounded and converted by separate code.
   - A on V0926 is unchanged: a run writes a CSV with the same SHA-256 as the one imported on 11.11.2026.
+- *Amended 16.12.2026: what the import of Supplier B's CSV showed* (details in `docs/ameise-format.md`, marked *(B)*). B's 366 rows were imported into the test Wawi with a supplier, a category and a template of their own: 366 imported, 0 errors, and every exported field stored as written except the empty cells below. It tested what A's file could not (the amendment of 10.11.2026, *Not tested*). No rule changes.
+  - **Confirmed:**
+    - An empty price is stored as 0, with a warning, on exactly the 8 rows the Exporter logged as `price.empty_may_become_zero`. The rule name's "may" is now settled for this Wawi; the rule is unchanged, for the reason the empty weight is written empty (hard rule 3 in the file, the difference logged per row).
+    - A GTIN with a leading zero is stored with it (5 of 5).
+    - A unit not in the Exporter's table is created in Wawi as it stands (`St.`, `m`, `Pkg`, `VE`). So `St.` and `Stk` are now two units in the test Wawi. That is the case the units table exists for (`Stck` → `Stk`), and the Exporter counts such units (`units_as_they_stand`) without mapping them. Whether `St.` belongs in the table is a question for a real Supplier, not for B's planted variants.
+  - **New:** an empty `Hersteller` imports the article with no Manufacturer and no message in either log (6 rows). Hard rule 3 holds there: the field stays empty.
+  - **Still not tested:** another currency.
 
 **D24. The end-to-end run (#11): what one run exports, and where its pin lives.**
 Ruled by the author on 26.10.2026, before the run was built.
