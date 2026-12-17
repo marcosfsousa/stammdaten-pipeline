@@ -1,2 +1,3 @@
+# Text files are stored with LF. A file that must keep CRLF needs its own -text line below.
 * text=auto eol=lf
 tests/fixtures/ameise_golden.csv -text
