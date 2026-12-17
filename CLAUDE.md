@@ -16,7 +16,7 @@ Turns supplier product data in mixed formats into validated, format-neutral Arti
 - **Suppliers:** A is WAGO V0926 (`scripts/fetch_v0926.py`), B is synthetic (`python -m stammdaten.eval.generator_b`, seed 13, D27), Kaiser (`scripts/fetch_kaiser.py`, D35). Mappings in `src/stammdaten/suppliers/`.
 - **Commands:** `python -m stammdaten run | eval | confirm | review | report`, `python -m stammdaten.propose`, `python -m stammdaten.eval` (with the LLM step). The walkthrough is `docs/demo.md`.
 - **CI:** the data-file guard, `ruff check src tests scripts` (F811 only), then pytest with `-rsx` and `xfail_strict`. Tests that need V0926 or Kaiser in `input/` are skipped in CI (listed in D16).
-- **Line endings:** every text file is LF, and nothing normalises a CRLF on commit. Python's `write_text` on Windows writes CRLF. In Git Bash `grep -c $'\r'` miscounts, so count `b"\r\n"` in bytes.
+- **Line endings:** every text file is LF, enforced on commit by `.gitattributes` (`* text=auto eol=lf`): a CRLF, such as Python's `write_text` writes on Windows, is stored as LF. A fixture that must stay CRLF needs its own `-text` line below that rule, as `tests/fixtures/ameise_golden.csv` has. In Git Bash `grep -c $'\r'` miscounts, so count `b"\r\n"` in bytes.
 
 **For reference:**
 - **V0926 through the run:** 30,907 rows read, 30,900 accepted, 7 rejected (`name.missing`: empty `Bezeichung deutsch`), 30,900 written, 0 rejected at export, 676 `export_warning` events for an empty weight. None of the 7 rejected rows is in A's ground truth. One run takes about 75 s.
