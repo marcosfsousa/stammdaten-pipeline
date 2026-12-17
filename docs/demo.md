@@ -7,6 +7,7 @@ A walkthrough of what this project can show, for someone presenting it. It runs 
 It shows:
 
 - **A real import into JTL-Wawi, as recorded.** Supplier A's CSV from this pipeline was imported into a test JTL-Wawi twice (#56, #57). The walkthrough states the counts from the write-up, not from a live import.
+- **B's import into the same Wawi, as recorded** (16.12.2026; `docs/ameise-format.md`, entries marked *(B)*; D19/D23 amendment of 16.12.2026). B's CSV of 366 rows, byte-identical to the one written in the dry run of this walkthrough on 16.11.2026, was imported with a supplier, a category and a template of its own: 366 imported, 0 updated, 0 errors. Every exported field was stored as written, except 8 empty prices and 20 empty weights, stored as 0, and 6 empty Manufacturers, which left those articles with none. The import also created 4 units, `St.`, `m`, `Pkg` and `VE`, so `St.` and `Stk` are now two units in the test Wawi. B's 5 GTINs whose leading zero a rule restored and a human accepted in Value Review are stored with that zero (`0284989092656`).
 - **A Supplier beyond the planted mess.** Kaiser is a real, public price list with 57 columns, a repeated header, gram weights and two rows priced `auf Anfrage`. Its mapping is proposed by the model live, and a human confirms it.
 - **A human deciding uncertain values.** B holds 5 rows whose GTINs a rule repaired, until a human decides them.
 - **A trail an owner can follow.** The log report (D37) says, in German, what a run did and where one article's `Netto-EK` came from, built by code from the log only.
@@ -22,7 +23,7 @@ It doesn't show, and the presenter shouldn't claim:
 
 1. Setup as in the README: steps 1 (environment), 4 (V0926), 5 (Kaiser), 6 (B) and 8 (the Groq key in `.env`, for Kaiser's proposal).
 2. The walkthrough uses its own store, `out/demo/stammdaten.sqlite`, and writes its CSVs to `out/demo/`. Every command below names them, so the default store, `out/stammdaten.sqlite`, and the CSVs in `out/` are never touched. If `out/demo/` is left from a rehearsal, move it aside first: Kaiser's confirmation is refused in a store where Kaiser is already confirmed (rule 7).
-3. Wawi isn't needed. The import is shown from the record.
+3. Wawi isn't needed. Both imports are shown from the record.
 
 Commands are written for the repo root, with the virtual environment active. Replace `<name>` with the presenter's name: a run without `--by` is logged under the computer's user name, and the report shows that name. Run `confirm` and `review` in a terminal of their own, since they ask questions.
 
